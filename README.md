@@ -26,12 +26,6 @@ SFW here means no nudity and no dirty jokes. It's still a beach, so there are bi
 
 ![The launcher](launcher.png)
 
-## 🐾 Who's riding along
-
-A new girl slides onto the Play page every twelve seconds. Chase the fox has a page all to himself, and more art keeps you company in Settings and while the shaders warm up. Every one of them is credited, because the artists deserve it.
-
-![Yumi by YappCat](repo-art/thumbs/m0.jpg) ![Cover art by flawssle](repo-art/thumbs/m1.jpg) ![Aethar by AzrielArt](repo-art/thumbs/m2.jpg) ![Lyliniel by Jeremy Dytto](repo-art/thumbs/m3.jpg) ![Kimiko Five-Tails, from Fortnite by Pelu](repo-art/thumbs/m4.jpg) ![Loona, from Helluva Boss by DamnPai](repo-art/thumbs/m5.jpg) ![Frankie by DragonFu](repo-art/thumbs/m6.jpg) ![Loxie by Marcus Gray](repo-art/thumbs/m7.jpg) ![Diane by Lyorenth](repo-art/thumbs/m9.jpg) ![Val'kia by furgotmyname](repo-art/thumbs/m10.jpg) ![Cover art by darkito420](repo-art/thumbs/m11.jpg) ![Etta by Anarietta](repo-art/thumbs/m12.jpg)
-
 ## 🔑 Start it
 
 1. Download it from the **Releases** page and unzip the whole folder somewhere. Don't run it from inside the zip.
