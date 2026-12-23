@@ -1,0 +1,8 @@
+# Your own settings, shaders and mods stay on your PC, and so does VODKA.
+knotstar-sfw.json
+/vodka/
+/cache/
+*.log
+pulled-art.json
+# loose art never goes in the repo, only the sealed assets.pack
+/assets/
