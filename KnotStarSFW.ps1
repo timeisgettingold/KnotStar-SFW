@@ -17,7 +17,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
 trap { if ($NoShow) { break }; [Windows.MessageBox]::Show("The launcher couldn't start. $($_.Exception.Message)", 'Launcher') | Out-Null; exit 1 }
 $Root = $PSScriptRoot
 # The packer fills these in. Together with the launcher's own scripts they open assets.pack (see app\Vault.ps1).
-$Seal = 'l99TgNXKoSSPq76tZj3rKfS6pTYHb8SsAn3o3ValmT8='
+$Seal = '4iOYvSYixscXvVi9IEVY/YVqacp/JUk5QvsxJSqXL0U='
 $SealKey = '<RSAKeyValue><Modulus>1rr/+F5GlQw2zpCF5+LxxgHWkcDpJfLR61WoEXZiSehn9Sb4bNSlgkSqRdr1Q1VEc0znOFgiayhfI4/RuFA6rrLeGUQbo0vFgiGxlFbdH7k6H4jn1if6wE6HCE6ID2wulZHKFMcNHBlp6rUZSaT7LgcAkHlTa7m/eKV3idSNPBOuqdF81ucCJuh2QEEz17ozrPX6sFre7iOoN2IhNFojs5nGfrEjosR1Q7HqYjDSiEViGmvO89Hq9S9VG2dZ33Sx16NdU5WfxMY1RAXQe3OBeyFVbzut4vcK9K8hBU4cbJqITrpswAkG8yrxgKtGbzFSsvbmsPXkx9Fk8YoQoOjB4E0EkHnSveSYYA5MOluLl4WJqW02/9aRG2C1nUzUVuLDMQxNmu0ke1VyLY9+itz+mBk1d1hbsbn2SmmW73doU4GWvRzf+UlPU1yqEN5HomQFHHl/IKPM4XvcmYxXWMIY2oEsJxCQBaULkYYMfq4aLKgR4nKSIUle9FWvYqgF2zdp</Modulus><Exponent>AQAB</Exponent></RSAKeyValue>'
 $SealScript = $PSCommandPath
 . (Join-Path $Root 'app\Look.ps1')
@@ -431,9 +431,17 @@ function Update-CacheInfo {
 }
 
 # ---------- VODKA ----------
-$script:proc = $null; $script:startedAt = Get-Date
+$script:proc = $null; $script:startedAt = Get-Date; $script:shown = $true; $LongLoad = 90
 function Get-Vodka { Get-Process -Name vodka -ErrorAction SilentlyContinue }
 function Stop-Vodka { Get-Vodka | Stop-Process -Force -ErrorAction SilentlyContinue }
+# VODKA starts minimized to keep its text window out of the way, but the game window can start minimized too. This brings the game up, once.
+function Show-Game([IntPtr]$h) {
+    $script:shown = $true
+    try {
+        if (-not ('Native.Win' -as [type])) { Add-Type -Namespace Native -Name Win -MemberDefinition '[DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h); [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr h, int how);' }
+        if ([Native.Win]::IsIconic($h)) { [void][Native.Win]::ShowWindowAsync($h, 9) }
+    } catch { }   # the game still runs, it just stays on the taskbar
+}
 function Set-VodkaEnv {
     $paths = 'LARP_GAME_DIR', 'LARP_CACHE_DIR', 'LARP_DATA_DIR'
     Get-ChildItem Env:LARP_* -ErrorAction SilentlyContinue | Where-Object { $paths -notcontains $_.Name } | ForEach-Object { Remove-Item "Env:$($_.Name)" -ErrorAction SilentlyContinue }
@@ -472,7 +480,8 @@ function Start-Game {
     Save-Settings; Set-VodkaEnv
     $exe = Join-Path $GameDirBox.Text 'game_scarlett_master.exe'
     $script:proc = Start-Process -FilePath (Join-Path $VodkaDirBox.Text 'vodka.exe') -ArgumentList @('run', "`"$exe`"", '--execute', '--console', $ConsoleBox.SelectedItem) -WorkingDirectory $VodkaDirBox.Text -PassThru -WindowStyle Minimized
-    $script:state = 'loading'; $script:startedAt = Get-Date
+    $script:proc.Handle | Out-Null   # keeps the exit code readable after it closes
+    $script:state = 'loading'; $script:startedAt = Get-Date; $script:shown = $false
     $Status.Text = $Words.starting; $Detail.Text = ''; $Swelling.Text = "$($Words.meter)... 0%"; $Bar.Value = 0
     Set-PlayLook $true
     if ($script:player) { Set-SheetMode $script:player 'press' }
@@ -516,16 +525,18 @@ function OnTick {
     if ($script:state -eq 'preparing') { OnPreparing }
     elseif ($script:state -ne 'idle') {
         $p = Get-Vodka | Select-Object -First 1
-        if (-not $p) { Set-Idle 'The game closed or crashed.' }
+        if (-not $p) { Set-Idle $(if ($script:proc -and $script:proc.HasExited -and $script:proc.ExitCode -eq 0) { $Words.stopped } else { 'The game closed or crashed.' }) }
         else {
             $draws = 0; $fps = 0; $gb = [Math]::Round($p.PrivateMemorySize64 / 1GB, 1)
-            if ($p.MainWindowTitle -match '(\d+) fps [\d.]+ ms/frame (\d+) draws') { $fps = [int]$matches[1]; $draws = [int]$matches[2] }
+            if ($p.MainWindowTitle -match '(\d+) fps [\d.]+ ms/frame (\d+) draws') { $fps = [int]$matches[1]; $draws = [int]$matches[2]; if (-not $script:shown) { Show-Game $p.MainWindowHandle } }
             if ($draws -gt 1000 -or $script:state -eq 'playing') {   # more than 1,000 draws a frame means the world is in
                 if ($script:state -ne 'playing') { $script:state = 'playing'; Set-PlayLook $true }
                 $Status.Text = $Words.playing; $Detail.Text = "$fps fps, $draws draws per frame, $gb GB"; $Swelling.Text = $Words.done; $Bar.Value = 100
             } else {
                 # The load takes about a minute: 1.5% a second, held under 69% until the world is in.
-                $pct = [Math]::Min(68, [int](((Get-Date) - $script:startedAt).TotalSeconds * 1.5))
+                $secs = ((Get-Date) - $script:startedAt).TotalSeconds; $pct = [Math]::Min(68, [int]($secs * 1.5))
+                # The first start after a VODKA update read its whole shader cache again. That took 8 minutes on the PC this was measured on.
+                if ($secs -ge $LongLoad) { $Status.Text = 'Still loading. The first start after an update can take about 10 minutes.' }
                 $Swelling.Text = "$($Words.meter)... $pct%"; $Bar.Value = $pct; $Detail.Text = "$fps fps, $draws draws per frame, $gb GB"
             }
         }

@@ -41,7 +41,7 @@ vodka.exe prepare-shaders "<game folder>" --console <series-s or series-x> --pre
 vodka.exe run "<game folder>\game_scarlett_master.exe" --execute --console <series-s or series-x>
 ```
 
-VODKA's window starts minimized. The launcher follows the loading by reading the game window's title, and calls the game loaded once it draws more than 1,000 things a frame.
+VODKA's text window starts minimized, and the launcher brings the game window up. It follows the loading by reading the game window's title, and calls the game loaded once it draws more than 1,000 things a frame. The first start after a VODKA update can take about 10 minutes, because VODKA goes through its whole shader cache again. It took 8 on the test PC.
 
 ### Settings it hands to VODKA
 
