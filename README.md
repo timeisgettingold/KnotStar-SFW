@@ -1,4 +1,4 @@
-**A LAUNCHER FOR THE [VODKA](https://vodka.build) BUILD.** VODKA isn't in here. You get it from skuza.
+**A LAUNCHER FOR THE VODKA BUILD.** VODKA isn't in here. It comes with the [full KnotStar SFW](https://gitgud.io/BredInViceCity/KnotStar-SFW) on GitGud.
 
 # KnotStar SFW
 
@@ -29,7 +29,7 @@ SFW here means no nudity and no dirty jokes. It's still a beach, so there are bi
 ## 🔑 Start it
 
 1. Download it from the **Releases** page and unzip the whole folder somewhere. Don't run it from inside the zip.
-2. Get VODKA v0.9.0 from [skuza's site](https://vodka.build): it's `vodka-win64.zip`. Make a folder called `vodka` next to `KnotStarSFW.cmd` and unzip it in there, so the file is at `vodka\vodka.exe`.
+2. Get VODKA v0.9.0. skuza's site is gone, so download the [full KnotStar SFW](https://gitgud.io/BredInViceCity/KnotStar-SFW) from GitGud, which has VODKA inside, unchanged. Copy its `vodka` folder next to `KnotStarSFW.cmd`, so the file is at `vodka\vodka.exe`.
 3. Open `vodka-launcher.exe` in that folder once. It downloads the Microsoft and AMD or NVIDIA files your graphics card needs. Close it when it's done.
 
    Already have VODKA set up somewhere else? Skip steps 2 and 3 and pick its folder in **Settings**.
@@ -87,7 +87,7 @@ The short version: this is a launcher we wrote ourselves, plus fan art. It conta
 
 **The launcher is our own code.** KnotStar SFW is a PowerShell script written from scratch. It starts VODKA with VODKA's own command-line options and settings, the ones VODKA's README documents. It doesn't contain or change any of Rockstar's code.
 
-**VODKA is a separate, open-source program.** [VODKA](https://vodka.build) is skuza's Xbox Series compatibility layer, released under the GNU GPL v3. None of it is in this repo or its downloads. You get it from skuza's site yourself. Everything the launcher does around it is listed in [VODKA_CHANGES.md](VODKA_CHANGES.md). Emulators and compatibility layers are legal in the US: courts have held that reverse engineering a console so its games run on other hardware is fair use (*Sony Computer Entertainment v. Connectix*, 9th Cir. 2000), and that add-ons which change how you play a game you own don't infringe it (*Lewis Galoob Toys v. Nintendo of America*, 9th Cir. 1992).
+**VODKA is a separate, open-source program.** VODKA is skuza's Xbox Series compatibility layer, released under the GNU GPL v3. None of it is in this repo or its downloads. It comes with the full version on GitGud. Everything the launcher does around it is listed in [VODKA_CHANGES.md](VODKA_CHANGES.md). Emulators and compatibility layers are legal in the US: courts have held that reverse engineering a console so its games run on other hardware is fair use (*Sony Computer Entertainment v. Connectix*, 9th Cir. 2000), and that add-ons which change how you play a game you own don't infringe it (*Lewis Galoob Toys v. Nintendo of America*, 9th Cir. 1992).
 
 **The name and logo are a parody.** KnotStar SFW and its logo make fun of Rockstar's name and logo. They're obviously a joke: nobody is going to mistake a furry fan launcher with a rope knot for a logo for an official Rockstar product. This project isn't made by, endorsed by or connected to Rockstar Games or Take-Two Interactive. Grand Theft Auto, GTA and Rockstar Games are their trademarks, named here only to say what the launcher works with.
 

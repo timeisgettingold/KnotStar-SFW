@@ -1,10 +1,10 @@
 # What's changed from plain VODKA
 
-KnotStar SFW runs the game through [VODKA](https://vodka.build) by skuza, the Xbox Series compatibility layer. VODKA is free software under the GNU GPL v3.
+KnotStar SFW runs the game through VODKA by skuza, the Xbox Series compatibility layer. VODKA is free software under the GNU GPL v3.
 
 ## VODKA isn't in here
 
-This version comes without VODKA. You download it from [skuza's site](https://vodka.build) and point the launcher at it, so its files are exactly the ones skuza released. The launcher was made for and tested with v0.9.0.
+This version comes without VODKA. skuza's site is gone, so you copy the `vodka` folder out of the [full KnotStar SFW](https://gitgud.io/BredInViceCity/KnotStar-SFW) on GitGud. Its files are exactly the ones skuza released. The launcher was made for and tested with v0.9.0.
 
 ## What the launcher does differently
 

@@ -48,6 +48,6 @@ Every artist in this launcher, and who owns each character. Go follow them. Some
 
 **Made by fans**: Rockstar Games didn't make this launcher and isn't part of it.
 
-**VODKA, by skuza**: The program that runs the game. Free software under the GPL-3.0 license. It doesn't come with this launcher, you get it from skuza's site.
+**VODKA, by skuza**: The program that runs the game. Free software under the GPL-3.0 license. It doesn't come with this launcher, it comes with the full version on GitGud.
 
 **Beach background**: Made with an AI image generator. None of the artists here made it.
