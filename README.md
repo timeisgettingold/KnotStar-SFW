@@ -29,7 +29,7 @@ SFW here means no nudity and no dirty jokes. It's still a beach, so there are bi
 ## 🔑 Start it
 
 1. Download it from the **Releases** page and unzip the whole folder somewhere. Don't run it from inside the zip.
-2. Get VODKA v0.9.0. skuza's site is gone, so download the [full KnotStar SFW](https://gitgud.io/BredInViceCity/KnotStar-SFW) from GitGud, which has VODKA inside, unchanged. Copy its `vodka` folder next to `KnotStarSFW.cmd`, so the file is at `vodka\vodka.exe`.
+2. Get VODKA v0.9.1. skuza's site is gone, so download the [full KnotStar SFW](https://gitgud.io/BredInViceCity/KnotStar-SFW) from GitGud, which has VODKA inside, unchanged. Copy its `vodka` folder next to `KnotStarSFW.cmd`, so the file is at `vodka\vodka.exe`.
 3. Open `vodka-launcher.exe` in that folder once. It downloads the Microsoft and AMD or NVIDIA files your graphics card needs. Close it when it's done.
 
    Already have VODKA set up somewhere else? Skip steps 2 and 3 and pick its folder in **Settings**.
@@ -43,13 +43,13 @@ No game files come with this. You need your own copy of the game, Windows 10 or 
 ## 🐶 Good to know
 
 - VODKA doesn't come with this version. If the launcher says there's no `vodka.exe`, check step 2. If VODKA closes right after it starts, do step 3 again.
-- VODKA v0.9.0 is the version this was made for and tested with. Newer ones might work, but nobody's checked.
+- VODKA v0.9.1 is the version this was made for and tested with. Newer ones might work, but nobody's checked.
 - Preparing shaders opens VODKA's own window next to the loading screen. Leave VODKA's window alone. You can hide the loading screen and it keeps working.
 - The loading screen's percentage is a guess. VODKA only shows its real progress in its own window, so the launcher counts finished shader files instead.
 - Closing the launcher closes the game too. It asks first.
 - Your settings are saved in `knotstar-sfw.json` next to the launcher.
 - The art, quotes and start button are encrypted in `assets.pack`, so nobody gets handed the artists' work as loose files. The pack is signed and tied to the launcher's own scripts. If the pack or any script is changed, the launcher won't open, and unzipping it again fixes that. The `vodka` folder isn't part of that, so you can still update or change VODKA.
-- When it opens, the launcher downloads our `update.json` from gitgud.io to see if there's an update. No account, no ID, and nothing about you or your PC goes with it. Updates are signed, and the launcher only installs one that carries our signature and matches its fingerprint. Your settings, shaders and mods stay put.
+- When it opens, the launcher downloads our `update.json` from gitgud.io to see if there's an update. If GitGud doesn't answer, it tries our copy of the same file on GitHub. No account, no ID, and nothing about you or your PC goes with it. Updates are signed, and the launcher only installs one that carries our signature and matches its fingerprint. Your settings, shaders and mods stay put.
 - The last signed update list is also kept in `%LOCALAPPDATA%\KnotStar launchers`, so art an artist pulled stays gone even if you unzip an old download. That's the only thing the launcher keeps outside its own folder and the folders you pick.
 
 ## What's different from plain VODKA

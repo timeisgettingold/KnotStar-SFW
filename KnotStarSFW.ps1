@@ -10,6 +10,7 @@ param(
     [int]$FrameRate = 60,
     # Extra LARP_* switches, 'NAME=value;...'. The default skips optional GPU copies under 1 GiB of free RAM.
     [string]$Switches = 'LARP_HOST_RAM_FLOOR_MB=1024',
+    [switch]$Jumpscare,   # always shows the rare one, to see what it looks like
     [switch]$NoShow   # builds the window without opening it, for the tests
 )
 $ErrorActionPreference = 'Stop'
@@ -17,7 +18,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
 trap { if ($NoShow) { break }; [Windows.MessageBox]::Show("The launcher couldn't start. $($_.Exception.Message)", 'Launcher') | Out-Null; exit 1 }
 $Root = $PSScriptRoot
 # The packer fills these in. Together with the launcher's own scripts they open assets.pack (see app\Vault.ps1).
-$Seal = '4iOYvSYixscXvVi9IEVY/YVqacp/JUk5QvsxJSqXL0U='
+$Seal = 'd1whwThtJO6m93OHUvLUKJlFtqOAwtk1W5+32RHEZkk='
 $SealKey = '<RSAKeyValue><Modulus>1rr/+F5GlQw2zpCF5+LxxgHWkcDpJfLR61WoEXZiSehn9Sb4bNSlgkSqRdr1Q1VEc0znOFgiayhfI4/RuFA6rrLeGUQbo0vFgiGxlFbdH7k6H4jn1if6wE6HCE6ID2wulZHKFMcNHBlp6rUZSaT7LgcAkHlTa7m/eKV3idSNPBOuqdF81ucCJuh2QEEz17ozrPX6sFre7iOoN2IhNFojs5nGfrEjosR1Q7HqYjDSiEViGmvO89Hq9S9VG2dZ33Sx16NdU5WfxMY1RAXQe3OBeyFVbzut4vcK9K8hBU4cbJqITrpswAkG8yrxgKtGbzFSsvbmsPXkx9Fk8YoQoOjB4E0EkHnSveSYYA5MOluLl4WJqW02/9aRG2C1nUzUVuLDMQxNmu0ke1VyLY9+itz+mBk1d1hbsbn2SmmW73doU4GWvRzf+UlPU1yqEN5HomQFHHl/IKPM4XvcmYxXWMIY2oEsJxCQBaULkYYMfq4aLKgR4nKSIUle9FWvYqgF2zdp</Modulus><Exponent>AQAB</Exponent></RSAKeyValue>'
 $SealScript = $PSCommandPath
 . (Join-Path $Root 'app\Look.ps1')
@@ -103,7 +104,7 @@ $window = Read-Xaml @"
                     <TextBlock Style="{StaticResource Head}" Text="Mods"/>
                     <TextBlock FontSize="15" TextWrapping="Wrap" Margin="0,10,0,0" Text="Drop a mod in here, or press Add mods. Zips, folders, .asi, .dll and .luau files all work."/>
                     <TextBlock Style="{StaticResource Quiet}" Margin="0,6,0,0" Text="Mods are programs that run on your PC. Only add ones you trust."/>
-                    <WrapPanel Margin="0,16,0,0"><Button x:Name="AddMods" Style="{StaticResource Main}" Content="Add mods" Margin="0,0,12,8"/><Button x:Name="AllMods" Margin="0,0,12,8"/><Button x:Name="ModsFolder" Content="Open mods folder" Margin="0,0,12,8"/></WrapPanel>
+                    <WrapPanel Margin="0,16,0,0"><Button x:Name="AddMods" Style="{StaticResource Main}" Content="Add mods" Margin="0,0,12,8"/><Button x:Name="AllMods" Margin="0,0,12,8"/><Button x:Name="ModsFolder" Content="Open mods folder" Margin="0,0,12,8"/><Button x:Name="SaveCopies" Content="Save copies" ToolTip="Copies of your story saves, made before a mod goes in or gets turned on" Margin="0,0,12,8"/></WrapPanel>
                     <WrapPanel x:Name="ModLinks" Margin="0,2,0,0"/>
                     <TextBlock x:Name="ModNote" FontSize="15" TextWrapping="Wrap" Margin="0,8,0,0"/>
                 </StackPanel>
@@ -118,7 +119,7 @@ $window = Read-Xaml @"
                         <TextBlock x:Name="UpdateNotes" TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed"/>
                         <ProgressBar x:Name="UpdateBar" Margin="0,12,0,0" Visibility="Collapsed"/></StackPanel></Border>
                     <WrapPanel><Button x:Name="UpdateNow" Style="{StaticResource Main}" Content="Update now" Margin="0,0,12,8" Visibility="Collapsed"/><Button x:Name="UpdateCheck" Content="Check again" Margin="0,0,12,8"/><Button x:Name="UpdateStop" Content="Cancel" Margin="0,0,12,8" Visibility="Collapsed"/></WrapPanel>
-                    <TextBlock Style="{StaticResource Quiet}" TextWrapping="Wrap" Margin="0,14,0,0" Text="Checking is a plain download from gitgud.io. No account, no ID, and nothing about you or your PC goes with it. Updates are signed, and the launcher only installs one that carries our signature and matches its fingerprint. Your settings, shaders and mods stay put."/>
+                    <TextBlock Style="{StaticResource Quiet}" TextWrapping="Wrap" Margin="0,14,0,0" Text="Checking is a plain download from gitgud.io, or from GitHub when that one doesn&apos;t answer. No account, no ID, and nothing about you or your PC goes with it. Updates are signed, and the launcher only installs one that carries our signature and matches its fingerprint. Your settings, shaders and mods stay put."/>
                 </StackPanel></ScrollViewer>
                 <Grid x:Name="UpdatesArt" Grid.Column="1"/></Grid>
             <Grid x:Name="CreditsPage" Margin="36,30,12,0"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
@@ -133,14 +134,15 @@ $window = Read-Xaml @"
             <Border Background="{{panel}}" BorderBrush="{{line}}" BorderThickness="1" CornerRadius="10" Padding="28,24" MaxWidth="520" HorizontalAlignment="Center" VerticalAlignment="Center"><StackPanel>
                 <TextBlock x:Name="AskText" FontSize="18" TextWrapping="Wrap"/>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,22,0,0"><Button x:Name="AskNo" Margin="0,0,10,0"/><Button x:Name="AskYes" Style="{StaticResource Main}"/></StackPanel></StackPanel></Border></Grid>
+        <Grid x:Name="Scare" Grid.ColumnSpan="2" Grid.RowSpan="2" Background="#FFEAD7" ClipToBounds="True" Visibility="Collapsed"><Image x:Name="ScarePic" Stretch="Uniform" RenderTransformOrigin="0.48,0.24"/></Grid>
     </Grid>
 </Window>
 "@
 foreach ($n in 'Logo', 'Title', 'Sub', 'Tagline', 'Nav', 'SideState', 'ExitButton', 'Pages', 'Backdrop', 'PlayPage', 'Beach', 'Shadow', 'GirlA', 'GirlB', 'PlayButton', 'SheetPlay', 'SheetImage', 'SheetLabel', 'Status', 'Detail',
     'Swelling', 'Bar', 'MainCredit', 'SettingsPage', 'SettingsPanel', 'SaveButton', 'SaveNote', 'OpenQuotes', 'SettingsArt', 'ShadersPage', 'CacheCount', 'CacheWhere', 'PrepareButton', 'ShowLoading', 'ShaderNote', 'ShadersArt',
-    'Critters', 'ShiftButton', 'ModsPage', 'AddMods', 'AllMods', 'ModsFolder', 'ModLinks', 'ModNote', 'ModList',
+    'Critters', 'ShiftButton', 'ModsPage', 'AddMods', 'AllMods', 'ModsFolder', 'SaveCopies', 'ModLinks', 'ModNote', 'ModList',
     'UpdatesPage', 'UpdateText', 'UpdateHead', 'UpdateState', 'UpdateNotes', 'UpdateBar', 'UpdateNow', 'UpdateCheck', 'UpdateStop', 'UpdatesArt', 'UpdateNeeded',
-    'CreditsPage', 'CreditsIntro', 'CreditList', 'QuoteBar', 'Quote', 'Ask', 'AskText', 'AskNo', 'AskYes') { Set-Variable -Name $n -Value $window.FindName($n) -Scope Script }
+    'CreditsPage', 'CreditsIntro', 'CreditList', 'QuoteBar', 'Quote', 'Ask', 'AskText', 'AskNo', 'AskYes', 'Scare', 'ScarePic') { Set-Variable -Name $n -Value $window.FindName($n) -Scope Script }
 $script:state = 'idle'; $script:problems = @()
 $window.Dispatcher.Add_UnhandledException({ param($s, $e) $e.Handled = $true; $script:problems += $e.Exception.Message; $Status.Text = "Something broke: $($e.Exception.Message)" })
 
@@ -477,7 +479,7 @@ function Start-Prepare {
     Set-PlayLook $true; Show-Loading
 }
 function Start-Game {
-    Save-Settings; Set-VodkaEnv
+    [void]@(Clear-PulledMods); Save-Settings; Set-VodkaEnv
     $exe = Join-Path $GameDirBox.Text 'game_scarlett_master.exe'
     $script:proc = Start-Process -FilePath (Join-Path $VodkaDirBox.Text 'vodka.exe') -ArgumentList @('run', "`"$exe`"", '--execute', '--console', $ConsoleBox.SelectedItem) -WorkingDirectory $VodkaDirBox.Text -PassThru -WindowStyle Minimized
     $script:proc.Handle | Out-Null   # keeps the exit code readable after it closes
@@ -553,10 +555,12 @@ function Test-ModsFree {
     if ($script:state -ne 'idle' -or (Get-Vodka)) { $ModNote.Text = 'Close the game and VODKA first. Mods can only change while they''re closed.'; return $false }
     $true
 }
+# Our own mods that got pulled leave when this page opens and before the game starts. If one can't be moved, the game still starts.
+function Clear-PulledMods { $d = Get-ModDir; if ($d -and $script:state -eq 'idle' -and -not (Get-Vodka)) { try { Remove-PulledMods $d $script:pulled } catch { } } }
 # Runs one change, says what happened, and shows the list as it is now.
-function Invoke-ModChange([scriptblock]$change, [string]$said) {
+function Invoke-ModChange([scriptblock]$change, [string]$said, [bool]$copy = $false) {
     if (-not (Test-ModsFree)) { return }
-    try { & $change; $ModNote.Text = $said } catch { $ModNote.Text = $_.Exception.Message }
+    try { $made = if ($copy) { Copy-Saves (Get-ModDir) }; & $change; $ModNote.Text = "$said$(if ($made) { ' Your saves were copied first.' })" } catch { $ModNote.Text = $_.Exception.Message }
     Update-Mods
 }
 function New-ModRow($mod, [bool]$allOff) {
@@ -571,7 +575,7 @@ function New-ModRow($mod, [bool]$allOff) {
     if ($mod.CanToggle) {
         $b = New-Bit 'Button' @{ Content = $(if ($mod.On) { 'On' } else { 'Off' }); Width = 74; Padding = '0,8'; Tag = $mod; IsEnabled = -not $allOff; ToolTip = $(if ($mod.On) { 'Click to turn it off' } else { 'Click to turn it on' }) }
         if ($mod.On) { $b.Style = $window.FindResource('Main') }
-        $b.Add_Click({ $script:target = $this.Tag; Invoke-ModChange { Set-Mod (Get-ModDir) $script:target (-not $script:target.On) } "$($script:target.Name) is $(if ($script:target.On) { 'off' } else { 'on' })." })
+        $b.Add_Click({ $script:target = $this.Tag; Invoke-ModChange { Set-Mod (Get-ModDir) $script:target (-not $script:target.On) } "$($script:target.Name) is $(if ($script:target.On) { 'off' } else { 'on' })." (-not $script:target.On) })
         $side.Children.Add($b) | Out-Null
     }
     $s = New-Bit 'StackPanel' @{ VerticalAlignment = 'Center' }
@@ -583,8 +587,9 @@ function New-ModRow($mod, [bool]$allOff) {
 }
 function Update-Mods {
     $ModList.Children.Clear(); $dir = Get-ModDir; $GetVise.Visibility = 'Collapsed'; $script:mods = @()
-    $AddMods.IsEnabled = $AllMods.IsEnabled = $ModsFolder.IsEnabled = [bool]$dir
+    $AddMods.IsEnabled = $AllMods.IsEnabled = $ModsFolder.IsEnabled = $SaveCopies.IsEnabled = [bool]$dir
     if (-not $dir) { $AllMods.Content = 'Turn all mods off'; $ModNote.Text = "There's no vodka.exe in the VODKA folder. Pick the right folder in Settings."; return }
+    $gone = @(Clear-PulledMods); if ($gone.Count) { $ModNote.Text = "$($gone -join ' and ') got pulled because someone who made part of it asked. It's in the Recycle Bin." }
     try { $script:mods = @(Get-Mods $dir); $off = (Get-ModStore $dir).allOff } catch { $ModNote.Text = "The mods couldn't be read. $($_.Exception.Message)"; return }
     $AllMods.Content = $(if ($off) { 'Turn mods back on' } else { 'Turn all mods off' }); $AllMods.Tag = $off
     if (-not (Get-Loaders $dir).Vise) { $GetVise.Visibility = 'Visible' }
@@ -620,8 +625,9 @@ function OnAddMods([string[]]$paths) {
     Show-Ask ((@($text) + 'Only say yes if you trust where it came from.') -join "`n`n") 'Add' 'Cancel' {
         if (-not (Test-ModsFree)) { Clear-Adding; return }
         $dir = Get-ModDir; $said = @($script:adding.Said | Where-Object { $_ })
+        try { $made = Copy-Saves $dir } catch { $ModNote.Text = $_.Exception.Message; Clear-Adding; return }
         foreach ($p in $script:adding.Plans) { try { Install-Mod $dir $p; $said += "$($p.Name) is in." } catch { $said += "$($p.Name): $($_.Exception.Message)" } }
-        Clear-Adding; $ModNote.Text = $said -join "`n"; Update-Mods
+        if ($made) { $said += 'Your saves were copied first.' }; Clear-Adding; $ModNote.Text = $said -join "`n"; Update-Mods
     }
 }
 $GetVise = New-Link 'Get VISE, the loader most script mods need' 'https://github.com/letilav0/VISE/releases/latest'
@@ -633,8 +639,9 @@ $AddMods.Add_Click({
     })
 $ModsPage.Add_DragOver({ param($s, $e) $e.Effects = $(if ($e.Data.GetDataPresent('FileDrop')) { 'Copy' } else { 'None' }); $e.Handled = $true })
 $ModsPage.Add_Drop({ param($s, $e) $e.Handled = $true; if ($Ask.Visibility -ne 'Visible') { OnAddMods ([string[]]$e.Data.GetData('FileDrop')) } })
-$AllMods.Add_Click({ $script:turnOn = [bool]$this.Tag; Invoke-ModChange { Set-AllMods (Get-ModDir) $script:turnOn } $(if ($script:turnOn) { 'Mods are back on.' } else { '' }) })
+$AllMods.Add_Click({ $script:turnOn = [bool]$this.Tag; Invoke-ModChange { Set-AllMods (Get-ModDir) $script:turnOn } $(if ($script:turnOn) { 'Mods are back on.' } else { '' }) $script:turnOn })
 $ModsFolder.Add_Click({ $d = Get-ModDir; if ($d) { $m = [IO.Path]::Combine($d, 'mods'); [void][IO.Directory]::CreateDirectory($m); Start-Process explorer.exe -ArgumentList "`"$m`"" } })
+$SaveCopies.Add_Click({ $d = Get-ModDir; if ($d) { $m = [IO.Path]::Combine($d, 'save-copies'); if ([IO.Directory]::Exists($m)) { Start-Process explorer.exe -ArgumentList "`"$m`"" } else { $ModNote.Text = 'No copies yet. One gets made before a mod goes in or gets turned on.' } } })
 $AskNo.Add_Click({ Clear-Adding })
 # Files may have been changed in Explorer in the meantime.
 $window.Add_Activated({ if ($script:pageNow -eq 'Mods' -and $Ask.Visibility -ne 'Visible') { Update-Mods } })
@@ -690,6 +697,27 @@ $artTimer.Add_Tick({ $l = $script:load; if ($l -and $l.Window.WindowState -ne 'M
 # ---------- extras ----------
 if ($Ed.shifts) { . (Join-Path $Root 'app\Wild.ps1') }
 
+# ---------- the rare one ----------
+# One start in 200, Jason shows up with his apples. Never when Windows animations are off, or if the art was pulled.
+$ScareOdds = 200
+function Test-Scare([int]$roll) { [bool]($Ed.scare -and $Ed.scare -notin $script:pulled -and ($Jumpscare -or ($roll -eq 0 -and [Windows.SystemParameters]::ClientAreaAnimation))) }
+function Show-Scare {
+    try {
+        $ScarePic.Source = Get-Pic (Get-Piece $Ed.scare).file
+        $script:boom = New-Object Media.SoundPlayer (Open-Asset 'boom.wav'); $script:boom.Load()
+        $z = New-Object Windows.Media.ScaleTransform 1, 1; $ScarePic.RenderTransform = $z
+        $grow = New-Object Windows.Media.Animation.DoubleAnimation 1.0, 1.7, ([Windows.Duration][TimeSpan]::FromMilliseconds(600))
+        $Scare.Visibility = 'Visible'; if (-not $NoShow) { $script:boom.Play() }
+        foreach ($side in 'ScaleX', 'ScaleY') { $z.BeginAnimation([Windows.Media.ScaleTransform]::"${side}Property", $grow) }
+        $scareTimer.Interval = [TimeSpan]::FromMilliseconds(600); $script:scareOn = $true; $scareTimer.Start()
+    } catch { Hide-Scare }   # a joke that fails never gets in the way of the launcher
+}
+function Hide-Scare { $scareTimer.Stop(); $script:scareOn = $false; $Scare.Visibility = 'Collapsed'; $ScarePic.Source = $null }
+$script:scareOn = $false
+$scareTimer = New-Object Windows.Threading.DispatcherTimer; $scareTimer.Interval = [TimeSpan]::FromMilliseconds(900)
+$scareTimer.Add_Tick({ if ($script:scareOn) { Hide-Scare } else { $scareTimer.Stop(); Show-Scare } })
+if (Test-Scare (Get-Random -Maximum $ScareOdds)) { $window.Add_ContentRendered({ $scareTimer.Start() }) }
+
 # ---------- go ----------
 $PrepareButton.Add_Click({ OnPrepare }); $ShowLoading.Add_Click({ Show-Loading })
 $PlayButton.Add_Click({ OnPlay }); $SheetPlay.Add_Click({ OnPlay }); $ExitButton.Add_Click({ OnExit })
@@ -699,7 +727,7 @@ $script:closeOk = $false
 $window.Add_Closing({ param($s, $e)
         $playing = $script:state -in 'loading', 'playing'
         if ($playing -and -not $script:closeOk) { $e.Cancel = $true; Show-Ask 'The game is still running. Closing the launcher closes it too.' 'Close both' 'Keep playing' { $script:closeOk = $true; $window.Close() }; return }
-        foreach ($x in $timer, $girlTimer, $readyTimer, $sideTimer, $sheetTimer, $quoteTimer, $updTimer) { $x.Stop() }
+        foreach ($x in $timer, $girlTimer, $readyTimer, $sideTimer, $sheetTimer, $quoteTimer, $updTimer, $scareTimer) { $x.Stop() }
         $script:count.On = $false; $script:state = 'idle'; Close-Loading; Clear-Adding; if ($playing) { Stop-Vodka }
     })
 $Nav.Children[0].IsChecked = $true
