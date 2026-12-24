@@ -61,7 +61,7 @@ VODKA itself isn't changed. The launcher turns on VODKA's RAM floor by default, 
 Open **Mods** and drop a mod in, or press **Add mods**. It tells you where the files go and asks before it copies anything.
 
 - `.dll` and `.asi` mods go in `vodka\mods`, where VODKA loads them.
-- Mods made for VISE go in `plugins`, `scripts` or `packages` next to `vodka.exe`. They need [VISE](https://github.com/letilav0/VISE/releases/latest) first. Get the zip with `windows-x64` in its name and drop it in whole, like any other mod.
+- Mods made for VISE go in `plugins`, `scripts` or `packages` next to `vodka.exe`. They need [VISE](https://vise.website/) first. On its [download page](https://github.com/letilav0/VISE/releases/latest), get the zip that starts with `VISE-Runner-Bundle` and ends in `windows-x64`, and drop it in whole, like any other mod.
 - ViceHook mods need `ViceHook.dll`. Drop its zip in the same way.
 - **On** and **Off** switch a mod without deleting it. **Remove** sends it to the Recycle Bin.
 - **Turn all mods off** starts the game clean, which helps when you want to know if a mod is what's crashing it.
