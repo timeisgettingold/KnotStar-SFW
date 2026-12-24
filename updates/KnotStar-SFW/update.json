@@ -1,0 +1,13 @@
+{
+    "edition":  "KnotStar-SFW",
+    "version":  "v14",
+    "required":  false,
+    "notes":  "The Updates page works again, and it comes with VODKA v0.9.1.",
+    "zip":  "https://gitgud.io/BredInViceCity/KnotStar-SFW/-/raw/downloads/KnotStar-SFW-v14.zip?inline=false",
+    "sha256":  "8ba291bec590f0d828c7c1f4a174b995e6cf4d65498957c7c58748605769f03a",
+    "size":  58780318,
+    "pulled":  [
+
+               ],
+    "signed":  "2026-12-24T22:27:45Z"
+}
