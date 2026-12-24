@@ -204,6 +204,50 @@ function Remove-Mod([string]$dir, $mod) {
     $s.packs = @($s.packs | Where-Object { $_.files.Count }); Save-ModStore $dir $s
 }
 
+# ---------- save copies ----------
+# VODKA keeps the story saves in data\7952987A\saves (its import code calls that the active folder). Before a mod goes in
+# or gets turned on, they're copied to save-copies, unless nothing changed since the last copy. The newest 10 stay.
+$SaveCopyName = '^\d{4}-\d\d-\d\d \d\d-\d\d-\d\d( \d+)?$'
+function Get-SaveDir([string]$dir) { Join-Mod $dir 'data/7952987A/saves' }
+function Get-SavePrint([string]$root) { @(Get-ChildItem -LiteralPath $root -Recurse -File -Force | ForEach-Object { "$($_.FullName.Substring($root.Length))|$($_.Length)|$($_.LastWriteTimeUtc.Ticks)" } | Sort-Object) -join "`n" }
+function Get-SaveCopies([string]$dir) { $p = Join-Mod $dir 'save-copies'; if ([IO.Directory]::Exists($p)) { @(Get-ChildItem -LiteralPath $p -Directory | Where-Object Name -match $SaveCopyName | Sort-Object Name) } }
+# Gives the new copy's name, or nothing when there was no need for one. Throws when it can't, so the mod stays out.
+function Copy-Saves([string]$dir) {
+    $from = Get-SaveDir $dir; $half = ''; if (-not [IO.Directory]::Exists($from)) { return }
+    try {
+        Assert-NoLink $dir 'data/7952987A/saves'; Assert-NoLink $dir 'save-copies'
+        $now = Get-SavePrint $from; if (-not $now) { return }
+        $had = @(Get-SaveCopies $dir); if ($had.Count -and (Get-SavePrint $had[-1].FullName) -eq $now) { return }
+        $size = (Get-ChildItem -LiteralPath $from -Recurse -File -Force | Measure-Object Length -Sum).Sum
+        if ((New-Object IO.DriveInfo $dir).AvailableFreeSpace -lt $size + 200MB) { throw 'The drive is almost full.' }
+        $root = Join-Mod $dir 'save-copies'; [void][IO.Directory]::CreateDirectory($root)
+        $name = (Get-Date).ToString('yyyy-MM-dd HH-mm-ss'); $n = 1; $first = $name; while (Test-There (Join-Mod $root $name)) { $n++; $name = "$first $($n.ToString('000'))" }
+        $half = Join-Mod $root "$name.part"
+        foreach ($f in Get-ChildItem -LiteralPath $from -Recurse -File -Force) {
+            $to = $half + $f.FullName.Substring($from.Length); [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($to))
+            [IO.File]::Copy($f.FullName, $to); [IO.File]::SetLastWriteTimeUtc($to, $f.LastWriteTimeUtc)
+        }
+        if ((Get-SavePrint $half) -ne $now) { throw 'The copy didn''t match.' }
+        [IO.Directory]::Move($half, (Join-Mod $root $name))
+        $about = Join-Mod $root 'how to use these.txt'
+        if (-not [IO.File]::Exists($about)) { [IO.File]::WriteAllText($about, "Every folder in here is a copy of your story saves, made right before a mod went in or got turned on.`r`n`r`nTo go back to one: close the game, then copy what's inside that folder over what's in data\7952987A\saves.`r`nThe launcher keeps the newest 10. Older ones go to the Recycle Bin.`r`n") }
+    } catch {
+        $why = $_.Exception.Message; if ($half -and [IO.Directory]::Exists($half)) { try { [IO.Directory]::Delete($half, $true) } catch { } }
+        throw "Your saves couldn't be copied first, so nothing was changed. $why"
+    }
+    foreach ($old in @(Get-SaveCopies $dir | Select-Object -SkipLast 10)) { try { & $script:Bin $old.FullName } catch { } }
+    $name
+}
+
+# ---------- mods that got pulled ----------
+# The signed update list can hold "mod:knotstar-something". Only our own Lua mods can ever be taken out like this.
+function Remove-PulledMods([string]$dir, [string[]]$pulled) {
+    $ids = @($pulled | Where-Object { $_ -match '^mod:knotstar-[a-z0-9-]+$' } | ForEach-Object { $_.Substring(4) }); if (-not $ids.Count) { return }
+    foreach ($m in @(Get-Mods $dir | ForEach-Object Parts | Where-Object { $_.Kind -eq 'lua' -and ($_.Rel -split '/')[-1] -in $ids })) {
+        Assert-NoLink $dir $m.From; & $script:Bin $m.Path; ($m.Rel -split '/')[-1]
+    }
+}
+
 # ---------- adding ----------
 # A zip is unpacked into its own temporary folder first. Returns a name and a list of files.
 function Read-ModSource([string]$path, [string]$stage) {

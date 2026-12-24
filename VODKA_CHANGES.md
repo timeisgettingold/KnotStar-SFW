@@ -4,7 +4,7 @@ KnotStar SFW runs the game through VODKA by skuza, the Xbox Series compatibility
 
 ## VODKA isn't in here
 
-This version comes without VODKA. skuza's site is gone, so you copy the `vodka` folder out of the [full KnotStar SFW](https://gitgud.io/BredInViceCity/KnotStar-SFW) on GitGud. Its files are exactly the ones skuza released. The launcher was made for and tested with v0.9.0.
+This version comes without VODKA. skuza's site is gone, so you copy the `vodka` folder out of the [full KnotStar SFW](https://gitgud.io/BredInViceCity/KnotStar-SFW) on GitGud. Its files are exactly the ones skuza released. The launcher was made for and tested with v0.9.1.
 
 ## What the launcher does differently
 
@@ -71,5 +71,7 @@ Only when you use it, and it asks before it copies anything:
 - **Off** renames a mod instead of deleting it: `.disabled` on the end for mods in `vodka\mods`, `.off` for files next to `vodka.exe`, a `.disabled` folder for VISE plugins, scripts and packages, and a `mods-off` folder for ViceHook Lua mods.
 - **Remove** sends a mod to the Recycle Bin. It never removes VODKA's own files.
 - **Turn all mods off** sets VODKA's own `LARP_NO_MODS=1` and parks VISE and the other loaders next to `vodka.exe` (renamed to `.off`) until you turn mods back on.
+- Before a mod goes in or gets turned on, it copies your story saves from `vodka\data\7952987A\saves` to `vodka\save-copies`, if they changed since the last copy. The newest 10 stay, and older ones go to the Recycle Bin.
 - It keeps track of what it installed in `vodka\launcher-mods.json`.
+- If somebody who made part of one of our own mods wants it gone, that mod goes on the signed update list, and the launcher moves it to the Recycle Bin. That only works on mods whose folder starts with `knotstar-`. Everybody else's mods are left alone.
 - It never touches the game's files.

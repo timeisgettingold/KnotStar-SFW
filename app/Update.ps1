@@ -6,7 +6,8 @@ $pulledPath = Join-Path $Root 'pulled-art.json'
 $CheckLimit = 20   # seconds to wait for update.json before giving up on an address
 $StallLimit = 60   # seconds a download can sit still before it's stopped
 $script:upd = @{ Job = $null; Download = $null; Latest = $null; Try = 0; Bad = @(); Dir = ''; Zip = ''; Cancelled = $false }
-[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+# gitgud.io only takes TLS 1.3, other sites still use 1.2. The numbers are 1.2 and 1.3, since older Windows doesn't know 1.3 by name.
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072 -bor 12288 } catch { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072 }
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 
 # These four are swapped out by the tests, so nothing there touches the internet or closes anything.
@@ -81,7 +82,8 @@ function Request-Manifest {
     try { $script:upd.Job = @{ M = (& $script:Fetch $url); S = (& $script:Fetch ($url -replace 'update\.json', 'update.json.sig')); At = Get-Date } } catch { $script:upd.Job = $null; Skip-Address 'unreachable'; return }
     $updTimer.Start()
 }
-# That address didn't work out, so the next one gets a go: the plain file first, then gitgud's API, which its bot check lets through.
+# That address didn't work out, so the next one gets a go: the plain file first, then gitgud's API, which its bot check lets through,
+# then our copy on GitHub, for Windows 10, which can't connect to gitgud from here.
 # Signed copies can live anywhere, so more mirrors can be added later.
 function Skip-Address([string]$why) {
     $script:upd.Job = $null; $script:upd.Bad += $why; $script:upd.Try++
@@ -89,7 +91,7 @@ function Skip-Address([string]$why) {
     $updTimer.Stop(); $UpdateCheck.IsEnabled = $true; $when = Get-Date -Format 'h:mm tt'
     $UpdateState.Text = $(if (@($script:upd.Bad | Where-Object { $_ -in 'unsigned', 'wrong' }).Count) { "Update info turned up that wasn't signed for this launcher, so it was ignored. Checked at $when." }
         elseif ('old' -in $script:upd.Bad) { "The update info was older than what this launcher has already seen, so it was ignored. Checked at $when." }
-        else { "Couldn't get update info from gitgud.io, so nothing changed. Checked at $when." })
+        else { "Couldn't get update info from gitgud.io or GitHub, so nothing changed. Checked at $when." })
 }
 function Use-Manifest($m) {
     $script:upd.Job = $null; $updTimer.Stop(); $UpdateCheck.IsEnabled = $true; $script:upd.Latest = $m; $when = Get-Date -Format 'h:mm tt'
@@ -188,7 +190,7 @@ $updTimer.Add_Tick({
             return
         }
         if ($d.Task.Status -ne 'RanToCompletion') {
-            $why = if ($script:upd.Cancelled) { 'Update cancelled.' } elseif ($d.Task.Exception) { "The download failed. $($d.Task.Exception.GetBaseException().Message)" } else { 'The download failed.' }
+            $why = if ($script:upd.Cancelled) { 'Update cancelled.' } else { "The download failed.$(if ($d.Task.Exception) { " $($d.Task.Exception.GetBaseException().Message)" }) You can also get it in your browser, from the Releases page of our repo." }
             Stop-UpdateDownload $why; return
         }
         Complete-Update
