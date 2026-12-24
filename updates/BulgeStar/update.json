@@ -1,0 +1,13 @@
+{
+    "edition":  "BulgeStar",
+    "version":  "v14",
+    "required":  false,
+    "notes":  "The Updates page works again. Comes with VODKA v0.9.1, plus furry billboards and phone apps, both beta.",
+    "zip":  "https://gitgud.io/BredInViceCity/BulgeStar/-/raw/downloads/BulgeStar-v14.zip?inline=false",
+    "sha256":  "cd29fb7fe436bf47911d985bc2a6d463cf6aad531e47d1bf4b10a91a6233391f",
+    "size":  80026437,
+    "pulled":  [
+
+               ],
+    "signed":  "2026-12-24T23:21:21Z"
+}

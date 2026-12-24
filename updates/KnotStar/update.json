@@ -1,0 +1,13 @@
+{
+    "edition":  "KnotStar",
+    "version":  "v14",
+    "required":  false,
+    "notes":  "The Updates page works again. Comes with VODKA v0.9.1, plus furry billboards and phone apps, both beta.",
+    "zip":  "https://gitgud.io/BredInViceCity/KnotStar/-/raw/downloads/KnotStar-v14.zip?inline=false",
+    "sha256":  "cb9f980b7dd56a6ba0588c04f1eb1307d17ce52ef6b9acbf2882306e0c3e3384",
+    "size":  88663830,
+    "pulled":  [
+
+               ],
+    "signed":  "2026-12-24T23:21:20Z"
+}
