@@ -1,13 +1,13 @@
 {
     "edition":  "BulgeStar",
-    "version":  "v14",
+    "version":  "v15",
     "required":  false,
-    "notes":  "The Updates page works again. Comes with VODKA v0.9.1, plus furry billboards and phone apps, both beta.",
-    "zip":  "https://gitgud.io/BredInViceCity/BulgeStar/-/raw/downloads/BulgeStar-v14.zip?inline=false",
-    "sha256":  "cd29fb7fe436bf47911d985bc2a6d463cf6aad531e47d1bf4b10a91a6233391f",
-    "size":  80026437,
+    "notes":  "The billboards load now, and the phone apps open and close the way they should. If you have them in already, they get fixed at the next start.",
+    "zip":  "https://gitgud.io/BredInViceCity/BulgeStar/-/raw/downloads/BulgeStar-v15.zip?inline=false",
+    "sha256":  "70adf56ec89ba285aa3fc84318e16addd9aedcbd354c09e315d810005e75261d",
+    "size":  81238348,
     "pulled":  [
 
                ],
-    "signed":  "2026-12-24T23:21:21Z"
+    "signed":  "2026-12-25T23:19:06Z"
 }
