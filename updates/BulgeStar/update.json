@@ -1,13 +1,13 @@
 {
     "edition":  "BulgeStar",
-    "version":  "v15",
+    "version":  "v16",
     "required":  false,
-    "notes":  "The billboards load now, and the phone apps open and close the way they should. If you have them in already, they get fixed at the next start.",
-    "zip":  "https://gitgud.io/BredInViceCity/BulgeStar/-/raw/downloads/BulgeStar-v15.zip?inline=false",
-    "sha256":  "70adf56ec89ba285aa3fc84318e16addd9aedcbd354c09e315d810005e75261d",
-    "size":  81238348,
+    "notes":  "The Mods page can check for mod updates now. Press Check for updates and it asks GitHub for you. Nothing gets installed by itself.",
+    "zip":  "https://gitgud.io/BredInViceCity/BulgeStar/-/raw/downloads/BulgeStar-v16.zip?inline=false",
+    "sha256":  "8cea9d99ea1a592d7849560de0bee1c005e2691062f96510e18cea3c8883fc59",
+    "size":  81241262,
     "pulled":  [
 
                ],
-    "signed":  "2026-12-25T23:19:06Z"
+    "signed":  "2026-12-26T00:56:03Z"
 }
