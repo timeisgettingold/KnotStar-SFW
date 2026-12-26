@@ -1,13 +1,13 @@
 {
     "edition":  "KnotStar",
-    "version":  "v15",
+    "version":  "v16",
     "required":  false,
-    "notes":  "The billboards load now, and the phone apps open and close the way they should. If you have them in already, they get fixed at the next start.",
-    "zip":  "https://gitgud.io/BredInViceCity/KnotStar/-/raw/downloads/KnotStar-v15.zip?inline=false",
-    "sha256":  "00191717a67f15110ffea2ba60465011e1c28566c16355e94c409a61fa37c487",
-    "size":  87458988,
+    "notes":  "The Mods page can check for mod updates now. Press Check for updates and it asks GitHub for you. Nothing gets installed by itself.",
+    "zip":  "https://gitgud.io/BredInViceCity/KnotStar/-/raw/downloads/KnotStar-v16.zip?inline=false",
+    "sha256":  "8c04eb431c72cc3d6f56077622908c8d8562c1f0a4fa4e83aee5d6a934c912f3",
+    "size":  87461898,
     "pulled":  [
 
                ],
-    "signed":  "2026-12-25T23:19:06Z"
+    "signed":  "2026-12-26T00:56:02Z"
 }
