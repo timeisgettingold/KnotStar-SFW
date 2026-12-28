@@ -74,7 +74,7 @@ Mods are programs that run on your PC, and nobody checks them for you. Only add 
 
 ## Want the dirty ones?
 
-There are two adult versions. They're the same launcher with much dirtier jokes.
+There are two 18+ versions. They're the same launcher with much dirtier jokes.
 
 - [KnotStar](https://gitgud.io/BredInViceCity/KnotStar): the same girls with much dirtier jokes. 18+ only.
 - [BulgeStar](https://gitgud.io/BredInViceCity/BulgeStar): furry guys, just as dirty. 18+ only.
