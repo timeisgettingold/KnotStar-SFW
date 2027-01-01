@@ -8,7 +8,6 @@ Every artist in this launcher, and who owns each character. Go follow them. Some
 | Anarietta | Etta. Character owner: Anarietta. | [post](https://www.furaffinity.net/view/65710922/) |
 | Astral Kit | Kit Bodega, from Gameoverse. Character owner: Glitch Productions. | [post](https://x.com/142Astral/status/2077045551355596892), [artist](https://x.com/142Astral) |
 | aussiekitten | Chase.  | [post](https://www.furaffinity.net/view/67179706/) |
-| AzrielArt | Aethar. Character owner: Aethar Wolf. | [artist](https://www.furaffinity.net/user/azrielart) |
 | bonelesswolf | Apex.  | [post](https://www.furaffinity.net/view/67213023/) |
 | Caliora Bun | Caliora Bun. Character owner: Caliora Bun. | [post](https://x.com/Caliora_Bun/status/2123766933602341042), [artist](https://x.com/Caliora_Bun) |
 | DamnPai | Loona, from Helluva Boss. Character owner: Vivienne Medrano and SpindleHorse. | [post](https://x.com/DamnPainter/status/2084711212172837150), [artist](https://x.com/DamnPainter) |
@@ -45,6 +44,10 @@ Every artist in this launcher, and who owns each character. Go follow them. Some
 | Yuni Ren | Chantelle. Character owner: Yuni Ren. | [post](https://www.furaffinity.net/view/65736065/) |
 | ZetaFrostRenders | Zeta, Mango, Jewel and Zula Epsilon. Zeta belongs to ZetaFrostRenders. The other three owners aren't known yet. | [post](https://e926.net/posts/6507966) |
 | ZetaFrostRenders | Zeta and Kasaki. Character owner: ZetaFrostRenders. | [post](https://x.com/arcticsnowfex/status/2123481345401753935) |
+
+**jessemachinimafan**: Started the whole thing, and came up with the idea behind the cover girls.
+
+**HotFemboyEnjoyer**: Working on our own VODKA build, for more fps and less RAM. It isn't in the launchers yet.
 
 **Made by fans**: Rockstar Games didn't make this launcher and isn't part of it.
 

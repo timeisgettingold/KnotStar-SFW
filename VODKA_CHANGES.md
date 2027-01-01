@@ -10,6 +10,8 @@ This version comes without VODKA. skuza's site is gone, so you copy the `vodka` 
 
 The launcher takes the place of VODKA's own launcher, `vodka-launcher.exe`. That one stays in your VODKA folder, untouched, but KnotStar SFW doesn't use it. Everything below uses options VODKA already has and documents in its README.
 
+This page is about VODKA. The launcher can start other builds too. Each one gets the same settings under its own names, and only the ones it has. Which builds those are is in the [README](README.md).
+
 ### Memory: the RAM floor is on
 
 VODKA can skip optional GPU copies when free memory runs low (`LARP_HOST_RAM_FLOOR_MB`), but it ships with that turned off. The launcher turns it on at 1024 MiB in the **Switches** box, where you can change or remove it.
@@ -41,7 +43,13 @@ vodka.exe prepare-shaders "<game folder>" --console <series-s or series-x> --pre
 vodka.exe run "<game folder>\game_scarlett_master.exe" --execute --console <series-s or series-x>
 ```
 
-VODKA's text window starts minimized, and the launcher brings the game window up. It follows the loading by reading the game window's title, and calls the game loaded once it draws more than 1,000 things a frame. The first start after a VODKA update can take about 10 minutes, because VODKA goes through its whole shader cache again. It took 8 on the test PC.
+VODKA's text window starts minimized and stays empty, because the launcher writes down what VODKA says instead (see below). The launcher brings the game window up. It follows the loading by reading the game window's title, and calls the game loaded once it draws more than 1,000 things a frame. The first start after a VODKA update can take about 10 minutes, because VODKA goes through its whole shader cache again. It took 8 on the test PC.
+
+### The log, crash help and play time
+
+- What VODKA says while the game runs goes into `logs\game.log` next to the launcher, and shows up on the **Log** page. The log from the time before is kept as `game-before.log`. Nothing gets uploaded.
+- When the game closes with an error, the launcher looks at the code it closed with and at the end of that log. It compares them with crashes that VODKA's source code and other builds' help pages explain, and tells you what fits. If nothing fits, it says that.
+- While you play, it reads the frame rate from the game window's title and asks Windows how much memory the game uses. Your play time is kept in `play-time.json` next to the launcher.
 
 ### Settings it hands to VODKA
 
@@ -51,7 +59,7 @@ These are VODKA's own environment variables. The launcher sets them only for the
 | --- | --- |
 | Game folder | `LARP_GAME_DIR` |
 | Shader cache folder | `LARP_CACHE_DIR` |
-| VODKA folder | `LARP_DATA_DIR`, set to the `data` folder inside it |
+| Build folder | `LARP_DATA_DIR`, set to the `data` folder inside it |
 | Resolution | `LARP_RESOLUTION` |
 | Frame cap | `LARP_FRAME_RATE` |
 | Console | `--console series-s` or `--console series-x` |

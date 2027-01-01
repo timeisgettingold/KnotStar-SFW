@@ -1,18 +1,18 @@
-# What the Mods page does to the VODKA folder. No window code in here.
+# What the Mods page does to the build's folder. No window code in here. Needs Builds.ps1, which knows what each build can load.
 # Where mods go, from VODKA's README and mods.rs, VISE's README and launcher guide, and ViceHook's README:
 #   mods\*.dll, mods\*.asi        VODKA loads these. Off is "name.disabled".
 #   mods\scripts\<mod>\main.lua   ViceHook's Lua mods. They have no off switch, so off is mods-off\scripts.
 #   mods\stream\<mod>\            game files VISE swaps in. Off is mods-off\stream.
 #   plugins\*.asi, scripts\*.luau, packages\<id>\   VISE. Off is the .disabled folder in each.
 #   xinput1_4.dll                 VISE itself. Off is "xinput1_4.dll.off".
-# Paths in here are relative to the VODKA folder, use forward slashes and name the "on" place.
+# Paths in here are relative to the build's folder, use forward slashes and name the "on" place.
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem, Microsoft.VisualBasic
 $ModRoots = 'mods', 'plugins', 'scripts', 'packages'
 $ProxyNames = 'winmm.dll', 'version.dll', 'dinput8.dll', 'dxgi.dll', 'd3d11.dll', 'dsound.dll', 'winhttp.dll', 'wininet.dll', 'xinput1_3.dll', 'xinput9_1_0.dll'
 $StreamTypes = '.zft', '.zdr', '.ztd', '.zcd', '.zdd', '.zbn', '.zmap', '.ztyp', '.zmt', '.awc', '.dat151'
 $RunTypes = '.exe', '.msi', '.bat', '.cmd', '.ps1', '.vbs', '.js', '.hta', '.sh', '.py', '.jar', '.reg', '.lnk', '.scr', '.com'
 $DocNames = '^(read.?me|licen[sc]e|copying|notice|changelog|credits|install|instructions|sha256sums)[^.]*(\.(txt|rtf|nfo|docx?))?$|\.(md|url|pdf|html?)$|^(thumbs\.db|desktop\.ini|\.ds_store)$'
-$KindNames = @{ native = 'VODKA mod'; plugin = 'VISE plugin'; script = 'VISE script'; package = 'VISE package'; lua = 'ViceHook Lua mod'; stream = 'Game file swap'; vise = 'Mod loader'; proxy = 'Loads beside VODKA'; loose = 'Game file swaps' }
+$KindNames = @{ native = 'Mod'; plugin = 'VISE plugin'; script = 'VISE script'; package = 'VISE package'; lua = 'ViceHook Lua mod'; stream = 'Game file swap'; vise = 'Mod loader'; proxy = 'Loads beside the game'; loose = 'Game file swaps' }
 $script:Bin = {
     param($path)
     if ([IO.Directory]::Exists($path)) { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($path, 'OnlyErrorDialogs', 'SendToRecycleBin') }
@@ -122,6 +122,8 @@ function Get-Mods([string]$dir) {
     foreach ($n in & $names 'mods' 'folders') { if ($n -in 'common', 'platform', 'update', 'g', 'textures') { $c = @(Get-ChildItem -LiteralPath (Join-Mod $dir "mods/$n") -Recurse -File -Force).Count; if ($c) { $loose += $c; $where += "mods\$n" } } }
     if ($loose) { & $add 'loose' 'mods' 'mods' $(if ($loose -eq 1) { '1 loose file' } else { "$loose loose files" }); $all[-1].CanToggle = $false; $all[-1].CanRemove = $false; $all[-1].Note = "In $($where -join ', '). Use the mods folder to change these." }
 
+    # Files a build can't load as a mod are its own business.
+    $b = Get-Build $dir; $all = @($all | Where-Object { Test-Loads $b $_.Kind $_.Rel })
     $count = @{}; foreach ($m in $all) { $count[$m.Rel]++ }
     foreach ($m in $all) {
         if ($m.Kind -eq 'vise') { $m.CanRemove = $false }
@@ -176,7 +178,7 @@ function Set-Mod([string]$dir, $mod, [bool]$on) {
         }
     } catch { $why = $_.Exception.Message; foreach ($p in $moved) { Move-Mod $p[1] $p[0] }; throw $why }
 }
-# VODKA skips its own mods folder when LARP_NO_MODS is 1. VISE and the files beside VODKA have to be parked.
+# A build skips its own mods folder when its NO_MODS switch is 1. VISE and the files beside the program have to be parked.
 function Set-AllMods([string]$dir, [bool]$on) {
     $s = Get-ModStore $dir; $beside = @(Get-Mods $dir | Where-Object Kind -in 'vise', 'proxy')
     if ($on) { foreach ($m in $beside) { if (-not $m.On -and $m.CanToggle -and $s.parked -contains $m.Rel) { Set-Mod $dir $m $true } }; $s.parked = @() }
@@ -188,7 +190,7 @@ function Get-Extras([string]$dir, $mod) {
     if (-not $mod.Pack) { return }
     $s = Get-ModStore $dir; $shared = @($s.packs | Where-Object name -ne $mod.Pack | ForEach-Object files)
     foreach ($f in @($s.packs | Where-Object name -eq $mod.Pack | ForEach-Object files)) {
-        if ($f -notlike '*/ViceHook.dll' -and $shared -notcontains $f -and $f -notmatch '^(vodka|sdl3|d3d12|shader-replace)' -and (Test-SafePath $f) -and -not @($mod.Parts | Where-Object { Test-Owns $_.Rel $f }).Count -and [IO.File]::Exists((Join-Mod $dir $f))) { $f }
+        if ($f -notlike '*/ViceHook.dll' -and $shared -notcontains $f -and $f -notmatch '^(vodka|sdl3|d3d12|shader-replace)' -and $BuildExes -notcontains $f -and (Test-SafePath $f) -and -not @($mod.Parts | Where-Object { Test-Owns $_.Rel $f }).Count -and [IO.File]::Exists((Join-Mod $dir $f))) { $f }
     }
 }
 function Remove-Mod([string]$dir, $mod) {
@@ -205,17 +207,21 @@ function Remove-Mod([string]$dir, $mod) {
 }
 
 # ---------- save copies ----------
-# VODKA keeps the story saves in data\7952987A\saves (its import code calls that the active folder). Before a mod goes in
+# VODKA and its relatives keep the story saves in data\7952987A\saves (its import code calls that the active folder). Before a mod goes in
 # or gets turned on, they're copied to save-copies, unless nothing changed since the last copy. The newest 10 stay.
 $SaveCopyName = '^\d{4}-\d\d-\d\d \d\d-\d\d-\d\d( \d+)?$'
-function Get-SaveDir([string]$dir) { Join-Mod $dir 'data/7952987A/saves' }
+# Nothing for a build that doesn't say where its saves are.
+function Get-SaveDir([string]$dir) {
+    $b = Get-Build $dir; if (-not $b) { return Join-Mod $dir 'data/7952987A/saves' }
+    if (-not $b.own) { Join-Mod (Get-BuildData $b) '7952987A/saves' } elseif ($b.saves) { Join-Mod $b.Home $b.saves }
+}
 function Get-SavePrint([string]$root) { @(Get-ChildItem -LiteralPath $root -Recurse -File -Force | ForEach-Object { "$($_.FullName.Substring($root.Length))|$($_.Length)|$($_.LastWriteTimeUtc.Ticks)" } | Sort-Object) -join "`n" }
 function Get-SaveCopies([string]$dir) { $p = Join-Mod $dir 'save-copies'; if ([IO.Directory]::Exists($p)) { @(Get-ChildItem -LiteralPath $p -Directory | Where-Object Name -match $SaveCopyName | Sort-Object Name) } }
 # Gives the new copy's name, or nothing when there was no need for one. Throws when it can't, so the mod stays out.
 function Copy-Saves([string]$dir) {
-    $from = Get-SaveDir $dir; $half = ''; if (-not [IO.Directory]::Exists($from)) { return }
+    $from = "$(Get-SaveDir $dir)"; $half = ''; if (-not [IO.Directory]::Exists($from)) { return }; $near = Get-Below $from.Replace('\', '/') $dir.TrimEnd('\').Replace('\', '/')
     try {
-        Assert-NoLink $dir 'data/7952987A/saves'; Assert-NoLink $dir 'save-copies'
+        if ($near) { Assert-NoLink $dir $near }; Assert-NoLink $dir 'save-copies'
         $now = Get-SavePrint $from; if (-not $now) { return }
         $had = @(Get-SaveCopies $dir); if ($had.Count -and (Get-SavePrint $had[-1].FullName) -eq $now) { return }
         $size = (Get-ChildItem -LiteralPath $from -Recurse -File -Force | Measure-Object Length -Sum).Sum
@@ -230,7 +236,7 @@ function Copy-Saves([string]$dir) {
         if ((Get-SavePrint $half) -ne $now) { throw 'The copy didn''t match.' }
         [IO.Directory]::Move($half, (Join-Mod $root $name))
         $about = Join-Mod $root 'how to use these.txt'
-        if (-not [IO.File]::Exists($about)) { [IO.File]::WriteAllText($about, "Every folder in here is a copy of your story saves, made right before a mod went in or got turned on.`r`n`r`nTo go back to one: close the game, then copy what's inside that folder over what's in data\7952987A\saves.`r`nThe launcher keeps the newest 10. Older ones go to the Recycle Bin.`r`n") }
+        if (-not [IO.File]::Exists($about)) { [IO.File]::WriteAllText($about, "Every folder in here is a copy of your story saves, made right before a mod went in or got turned on.`r`n`r`nTo go back to one: close the game, then copy what's inside that folder over what's in $(if ($near) { $near.Replace('/', '\') } else { $from }).`r`nThe launcher keeps the newest 10. Older ones go to the Recycle Bin.`r`n") }
     } catch {
         $why = $_.Exception.Message; if ($half -and [IO.Directory]::Exists($half)) { try { [IO.Directory]::Delete($half, $true) } catch { } }
         throw "Your saves couldn't be copied first, so nothing was changed. $why"
@@ -240,12 +246,14 @@ function Copy-Saves([string]$dir) {
 }
 
 # ---------- mods that got pulled ----------
-# The signed update list can hold "mod:knotstar-something". Only our own Lua mods can ever be taken out like this.
+# The signed update list can hold "mod:knotstar-something". Only our own mods can ever be taken out like this.
 function Remove-PulledMods([string]$dir, [string[]]$pulled) {
     $ids = @($pulled | Where-Object { $_ -match '^mod:knotstar-[a-z0-9-]+$' } | ForEach-Object { $_.Substring(4) }); if (-not $ids.Count) { return }
     foreach ($m in @(Get-Mods $dir | ForEach-Object Parts | Where-Object { $_.Kind -eq 'lua' -and ($_.Rel -split '/')[-1] -in $ids })) {
         Assert-NoLink $dir $m.From; & $script:Bin $m.Path; ($m.Rel -split '/')[-1]
     }
+    # The billboards are a plugin, not a Lua mod. Its pictures go with it.
+    if ('knotstar-billboards' -in $ids) { foreach ($m in @(Get-Mods $dir | Where-Object { @($_.Parts | Where-Object Rel -eq 'mods/knotstar-magazines.asi').Count })) { Remove-Mod $dir $m; $b = Join-Mod $dir 'mods/knotstar-magazines'; if ([IO.Directory]::Exists($b)) { & $script:Bin $b }; 'Furry billboards' } }
 }
 
 # ---------- adding ----------
@@ -254,7 +262,7 @@ function Read-ModSource([string]$path, [string]$stage) {
     $name = [IO.Path]::GetFileNameWithoutExtension($path); $base = $path
     if ([IO.Directory]::Exists($path)) {
         $name = [IO.Path]::GetFileName($path.TrimEnd('\'))
-        if ([IO.File]::Exists((Join-Mod $path 'vodka.exe')) -or [IO.File]::Exists((Join-Mod $path 'game_scarlett_master.exe'))) { throw 'That''s a whole game or VODKA folder, not a mod.' }
+        if ((Get-Build $path) -or [IO.File]::Exists((Join-Mod $path 'game_scarlett_master.exe'))) { throw 'That''s a whole game or VODKA folder, or another build, not a mod.' }
     } elseif ($path -like '*.zip') {
         $base = [IO.Path]::Combine($stage, [Guid]::NewGuid().ToString('N')); [void][IO.Directory]::CreateDirectory($base)
         try { $z = [IO.Compression.ZipFile]::OpenRead($path) } catch { throw 'The zip won''t open. Try downloading it again.' }
@@ -273,6 +281,20 @@ function Read-ModSource([string]$path, [string]$stage) {
 function Get-Parent([string]$rel) { if ($rel -like '*/*') { $rel.Substring(0, $rel.LastIndexOf('/')) } else { '' } }
 function Get-Below([string]$rel, [string]$top) { if (-not $top) { $rel } elseif ($rel.StartsWith("$top/", [StringComparison]::OrdinalIgnoreCase)) { $rel.Substring($top.Length + 1) } }
 
+# Says no to a mod the build isn't known to load, before anybody gets asked about it.
+function Assert-Loads([string]$dir, $plan) {
+    $b = Get-Build $dir; if (-not $b) { return }; $no = @()
+    if (($plan.Vise -or 'VISE' -in $plan.Needs) -and -not (Test-Loads $b 'vise' '')) { $no += 'VISE' }
+    if (('ViceHook' -in $plan.Needs -or @($plan.Files | Where-Object { $_.To -match '(^|/)ViceHook\.dll$|^mods/scripts/' }).Count) -and -not (Test-Loads $b 'lua' '')) { $no += 'ViceHook' }
+    if (-not $no.Count) {
+        foreach ($f in $plan.Files) {
+            if ($f.To -match '^(plugins|scripts|packages)/|^mods/(stream|textures)/') { if (-not (Test-Loads $b 'vise' '')) { $no += 'VISE' } }
+            elseif ($f.To -match '^mods/[^/]+\.(asi|dll)$') { if (-not (Test-Loads $b 'native' $f.To)) { $no += ".$($matches[1])" } }
+            elseif ($f.To -match '^[^/]+\.dll$' -and -not (Test-Loads $b 'proxy' $f.To)) { $no += $f.To }
+        }
+    }
+    if ($no.Count) { throw "It needs $(@($no | Select-Object -Unique) -join ' and ') to load, and that isn't known to work with $($b.name) from here. Nothing was added." }
+}
 # Decides where every file goes. Throws in plain words when there's nothing to add or it isn't safe to.
 function Get-ModPlan([string]$dir, $source) {
     $has = Get-Loaders $dir; $name = ($source.Name -replace '[<>:"/\\|?*\x00-\x1f]', '').TrimEnd('. '); if (-not $name -or -not (Test-SafePath $name)) { $name = 'mod' }
@@ -287,7 +309,7 @@ function Get-ModPlan([string]$dir, $source) {
     $whole = & $strip $files
     if (@($whole | ForEach-Object Rel) -contains 'vise-bundle.json') { return Get-VisePlan $dir $whole }
     if (@($whole | Where-Object { $_.Rel -match '^(CMakeLists\.txt|Cargo\.toml|[^/]+\.(sln|vcxproj))$' }).Count) { throw 'This is the mod''s source code, not the finished mod. Get the download from its releases page.' }
-    if (@($whole | Where-Object { $_.Rel -match '(^|/)vodka\.exe$' }).Count) { throw 'It comes with its own vodka.exe, so it has to be set up with its own installer.' }
+    $own = @($whole | ForEach-Object { ($_.Rel -split '/')[-1] } | Where-Object { $BuildExes -contains $_ })[0]; if ($own) { throw "It comes with its own $own, so it has to be set up with its own installer." }
     # Some mods bring a whole VISE along. That part is left to VISE's own download, so an old copy never lands on a newer one.
     if (@($whole | Where-Object { $_.Rel -match '(^|/)vise_core\.dll$' }).Count) { $files = @($files | Where-Object { $_.Rel -notmatch '(^|/)(xinput1_4\.dll|vise_core\.dll|vise\.ini|vise-bundle\.json|profiles/[^/]+\.json|plugins/vise-[^/]+)$' }); $needVise = 'VISE' }
     $files = & $strip @($files | Where-Object { $leaf = ($_.Rel -split '/')[-1]; $RunTypes -contains [IO.Path]::GetExtension($leaf) -or $leaf -notmatch $DocNames -or $_.Rel -match '(^|/)assets/' })
@@ -354,7 +376,7 @@ function Get-ModPlan([string]$dir, $source) {
     $main = @($plan.Files | Where-Object { $_.To -match '\.(asi|dll|luau|lua|dgtex|meta|xml|ymt|rpf)$' -or $_.To -match '^(packages|mods/stream)/' })
     if (-not $main.Count) {
         if (@($files | Where-Object { $_.Rel -match '\.(so|elf)$' }).Count) { throw 'This download is for Linux or a console. Get the Windows one.' }
-        if ($run.Count) { throw "It only has an installer or an app ($(($run[0].Rel -split '/')[-1])), and this launcher never runs those. Follow the mod's own guide and pick your VODKA folder." }
+        if ($run.Count) { throw "It only has an installer or an app ($(($run[0].Rel -split '/')[-1])), and this launcher never runs those. Follow the mod's own guide and pick your build folder." }
         if (@($files | Where-Object { $_.Rel -like '*.rpf' }).Count) { throw 'It swaps the game''s own .rpf files. This launcher leaves your game files alone.' }
         throw 'There''s no mod in there that goes with VODKA or VISE.'
     }
@@ -372,7 +394,7 @@ function Get-ModPlan([string]$dir, $source) {
 function Get-VisePlan([string]$dir, $files) {
     $by = @{}; foreach ($f in $files) { $by[$f.Rel] = $f.From }
     $j = [IO.File]::ReadAllText($by['vise-bundle.json']) | ConvertFrom-Json
-    if ($j.schema -ne 'vise.bundle_manifest.v1' -or $j.platform -ne 'windows-x64') { throw 'This VISE download isn''t for Windows. Get the one with windows-x64 in its name.' }
+    if ($j.schema -ne 'vise.bundle_manifest.v1' -or $j.platform -ne 'windows-x64') { throw 'This VISE download isn''t for Windows. Get the one that starts with VISE-Runner-Bundle and ends in windows-x64.' }
     foreach ($n in 'SHA256SUMS.txt', 'xinput1_4.dll', 'vise_core.dll') { if (-not $by[$n]) { throw "VISE's $n is missing. Download it again." } }
     $plan = [pscustomobject]@{ Name = "VISE $($j.version)"; Vise = $true; Files = New-Object Collections.ArrayList; Needs = @(); Skipped = @() }
     foreach ($line in [IO.File]::ReadAllLines($by['SHA256SUMS.txt'])) {
@@ -387,7 +409,7 @@ function Get-VisePlan([string]$dir, $files) {
     $plan
 }
 function Get-DllVersion([string]$path) { $i = [Diagnostics.FileVersionInfo]::GetVersionInfo($path); New-Object Version $i.FileMajorPart, $i.FileMinorPart, $i.FileBuildPart, $i.FilePrivatePart }
-# Turns a plan into copies. Your own settings and saves stay, and a ViceHook.dll is only replaced by a newer one.
+# Turns a plan into copies. Your own settings and saves stay, and a ViceHook.dll or its vicerpf.exe is only replaced by a newer one.
 function Get-ModJobs([string]$dir, $plan) {
     $known = @((Get-ModStore $dir).packs | ForEach-Object files)
     foreach ($f in $plan.Files) {
@@ -396,8 +418,9 @@ function Get-ModJobs([string]$dir, $plan) {
         $there = [IO.File]::Exists($to)
         if ($there -and ($f.To -eq 'vise.ini' -or $f.To -like 'scripts/.data/*' -or $f.To -match '^(mods|plugins)/(?!scripts/).*\.(ini|cfg|toml|json)$')) { continue }
         if ($there -and $f.To -eq 'mods/ViceHook.dll') { $new, $now = (Get-DllVersion $f.From), (Get-DllVersion $to); if ($new -lt $now -or ($new -eq $now -and $plan.Name -notlike 'ViceHook*')) { continue } }
+        if ($there -and $f.To -eq 'mods/vicerpf/vicerpf.exe' -and (Get-DllVersion $f.From) -le (Get-DllVersion $to)) { continue }
         if ($there -and $ModRoots -notcontains ($f.To -split '/')[0] -and -not $plan.Vise) {
-            if ($known -notcontains $f.To) { throw "There's already a $($f.To) next to VODKA, so nothing was changed." }
+            if ($known -notcontains $f.To) { throw "There's already a $($f.To) in the build folder, so nothing was changed." }
             if ($f.To -match '\.(ini|cfg|toml|json)$') { continue }
         }
         [pscustomobject]@{ From = $f.From; To = $to; There = $there }
@@ -420,7 +443,8 @@ function Install-Mod([string]$dir, $plan) {
         throw "It couldn't copy everything, so it was put back how it was. $why"
     }
     foreach ($p in $old) { & $script:Bin $p[0] }
-    $mine = @($plan.Files | ForEach-Object To); $key = if ($plan.Vise) { 'VISE' } else { $plan.Name }
+    # A vicerpf.exe that was there already isn't this mod's, so taking the mod out leaves it.
+    $mine = @($plan.Files | ForEach-Object To | Where-Object { $_ -ne 'mods/vicerpf/vicerpf.exe' -or @($jobs | Where-Object To -eq (Join-Mod $dir $_)).Count }); $key = if ($plan.Vise) { 'VISE' } else { $plan.Name }
     $was = @($s.packs | Where-Object name -eq $key | ForEach-Object files)
     $s.packs = @($s.packs | Where-Object name -ne $key) + [pscustomobject]@{ name = $key; files = @(@($was) + $mine | Where-Object { $_ } | Select-Object -Unique) }
     Save-ModStore $dir $s

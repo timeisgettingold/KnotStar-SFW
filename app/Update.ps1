@@ -113,7 +113,7 @@ function Use-Manifest($m) {
 
 # ---------- installing ----------
 function Test-Busy { [bool](Get-Vodka) -or $script:state -ne 'idle' }
-$busyText = 'Close the game and let shader preparation finish first. VODKA has to be closed for the update.'
+$busyText = 'Close the game and let shader preparation finish first. The build has to be closed for the update.'
 function Start-UpdateInstall {
     $m = $script:upd.Latest; if (-not (Test-Newer $m) -or $script:upd.Download) { return }
     if (Test-Busy) { $UpdateState.Text = $busyText; return }
@@ -155,7 +155,7 @@ function Complete-Update {
     $m = $script:upd.Latest; $script:upd.Download = $null; $updTimer.Stop()
     try {
         $new = Expand-Update $script:upd.Zip (Join-Path $script:upd.Dir 'new') $m
-        if (Test-Busy) { throw 'VODKA started while it downloaded. Close it and update again' }
+        if (Test-Busy) { throw 'The game or its build started while it downloaded. Close it and update again' }
         $tool = Join-Path $script:upd.Dir 'Apply-Update.ps1'; Copy-Item -LiteralPath (Join-Path $Root 'app\Apply-Update.ps1') $tool -Force
         $swap = $(if ('button' -in @($m.pulled)) { ' -SwapButton' } else { '' })
         $line = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$tool`" -WaitFor $PID -From `"$new`" -To `"$Root`" -Start `"$($Ed.update.script).cmd`" -Clean `"$($script:upd.Dir)`"$swap"

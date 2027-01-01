@@ -1,5 +1,5 @@
 # One launcher, four versions. edition.json decides the name, colors, words and art.
-# Starts VODKA (vodka.exe run <game> --execute), shows how far the game has loaded, and stops it again.
+# Starts the game through the build in the picked folder (VODKA and others, see app\Builds.ps1), shows how far it has loaded, and stops it again.
 # Settings are saved beside this script. WPF and PowerShell 5.1, nothing to install.
 param(
     [string]$VodkaDir = (Join-Path $PSScriptRoot 'vodka'),
@@ -8,8 +8,10 @@ param(
     [string]$Console = 'series-s',
     [string]$Resolution = '1920x1080',
     [int]$FrameRate = 60,
-    # Extra LARP_* switches, 'NAME=value;...'. The default skips optional GPU copies under 1 GiB of free RAM.
+    # Extra switches for the build, 'NAME=value;...'. The default skips optional GPU copies under 1 GiB of free RAM.
     [string]$Switches = 'LARP_HOST_RAM_FLOOR_MB=1024',
+    [switch]$Play,   # goes straight into the game, for shortcuts and Steam
+    [switch]$CloseAfter,   # closes the launcher once the game has closed, unless it crashed
     [switch]$Jumpscare,   # always shows the rare one, to see what it looks like
     [switch]$NoShow   # builds the window without opening it, for the tests
 )
@@ -18,17 +20,23 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
 trap { if ($NoShow) { break }; [Windows.MessageBox]::Show("The launcher couldn't start. $($_.Exception.Message)", 'Launcher') | Out-Null; exit 1 }
 $Root = $PSScriptRoot
 # The packer fills these in. Together with the launcher's own scripts they open assets.pack (see app\Vault.ps1).
-$Seal = 'd1whwThtJO6m93OHUvLUKJlFtqOAwtk1W5+32RHEZkk='
+$Seal = 'StWkTNDKKl00Emeds/pjhlezAAFlzNu2Rvdymm811LY='
 $SealKey = '<RSAKeyValue><Modulus>1rr/+F5GlQw2zpCF5+LxxgHWkcDpJfLR61WoEXZiSehn9Sb4bNSlgkSqRdr1Q1VEc0znOFgiayhfI4/RuFA6rrLeGUQbo0vFgiGxlFbdH7k6H4jn1if6wE6HCE6ID2wulZHKFMcNHBlp6rUZSaT7LgcAkHlTa7m/eKV3idSNPBOuqdF81ucCJuh2QEEz17ozrPX6sFre7iOoN2IhNFojs5nGfrEjosR1Q7HqYjDSiEViGmvO89Hq9S9VG2dZ33Sx16NdU5WfxMY1RAXQe3OBeyFVbzut4vcK9K8hBU4cbJqITrpswAkG8yrxgKtGbzFSsvbmsPXkx9Fk8YoQoOjB4E0EkHnSveSYYA5MOluLl4WJqW02/9aRG2C1nUzUVuLDMQxNmu0ke1VyLY9+itz+mBk1d1hbsbn2SmmW73doU4GWvRzf+UlPU1yqEN5HomQFHHl/IKPM4XvcmYxXWMIY2oEsJxCQBaULkYYMfq4aLKgR4nKSIUle9FWvYqgF2zdp</Modulus><Exponent>AQAB</Exponent></RSAKeyValue>'
 $SealScript = $PSCommandPath
 . (Join-Path $Root 'app\Look.ps1')
 . (Join-Path $Root 'app\SheetButton.ps1')
+. (Join-Path $Root 'app\Builds.ps1')
 . (Join-Path $Root 'app\Mods.ps1')
+. (Join-Path $Root 'app\Runs.ps1')
+. (Join-Path $Root 'app\Finding.ps1')
 . (Join-Path $Root 'app\Update.ps1')   # also hides any art an artist asked to pull
+. (Join-Path $Root 'app\ModUpdates.ps1')
+if ($Ed.bundled) { . (Join-Path $Root 'app\Bundled.ps1') }
 $Words = $Ed.text
 $settingsPath = Join-Path $Root $Ed.settings
 $given = @($PSBoundParameters.Keys)   # anything asked for on the command line beats the saved settings
-if (Test-Path -LiteralPath $settingsPath) {
+$firstStart = -not (Test-Path -LiteralPath $settingsPath)
+if (-not $firstStart) {
     $saved = Get-Content -LiteralPath $settingsPath -Raw | ConvertFrom-Json
     foreach ($k in 'VodkaDir', 'GameDir', 'CacheDir', 'Console', 'Resolution', 'FrameRate', 'Switches') {
         if ($saved.$k -and $k -notin $given) { Set-Variable -Name $k -Value $saved.$k }
@@ -75,7 +83,9 @@ $window = Read-Xaml @"
                         <TextBlock x:Name="Status" FontSize="15" TextWrapping="Wrap"/>
                         <TextBlock x:Name="Detail" Style="{StaticResource Quiet}" Margin="0,4,0,0"/>
                         <TextBlock x:Name="Swelling" FontSize="17" FontWeight="SemiBold" Foreground="{{link}}" Margin="0,10,0,7"/>
-                        <ProgressBar x:Name="Bar"/></StackPanel></Border>
+                        <ProgressBar x:Name="Bar"/>
+                        <TextBlock x:Name="RunClock" FontSize="34" FontWeight="SemiBold" Margin="0,8,0,-4" Visibility="Collapsed" ToolTip="How long you've been playing"/>
+                        <TextBlock x:Name="RunStats" Style="{StaticResource Quiet}" TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed"/></StackPanel></Border>
                 </StackPanel>
                 <Button x:Name="MainCredit" Style="{StaticResource Credit}" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="28,0,0,14"/>
                 <Button x:Name="ShiftButton" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,20,24,0" Visibility="Collapsed"/>
@@ -83,16 +93,27 @@ $window = Read-Xaml @"
             <Grid x:Name="SettingsPage" Margin="36,30,30,26"><Grid.ColumnDefinitions><ColumnDefinition Width="*" MinWidth="400"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel MaxWidth="640" HorizontalAlignment="Stretch" Margin="0,0,24,0">
                     <TextBlock Style="{StaticResource Head}" Text="Settings"/>
-                    <StackPanel x:Name="SettingsPanel" Margin="0,14,0,0"/>
+                    <TextBlock x:Name="BuildNote" FontSize="15" TextWrapping="Wrap" Margin="0,12,0,0"/>
+                    <WrapPanel Margin="0,14,0,0"><Button x:Name="FindButton" Content="Find my game and build"/><TextBlock x:Name="FindNote" Style="{StaticResource Quiet}" TextWrapping="Wrap" MaxWidth="420" VerticalAlignment="Center" Margin="14,4,0,4"/></WrapPanel>
+                    <StackPanel x:Name="FindList"/>
+                    <StackPanel x:Name="SettingsPanel" Margin="0,16,0,0"/>
                     <WrapPanel Margin="0,12,0,0"><Button x:Name="SaveButton" Style="{StaticResource Main}" Content="Save settings"/><TextBlock x:Name="SaveNote" Style="{StaticResource Quiet}" VerticalAlignment="Center" Margin="14,0,0,0"/></WrapPanel>
+                    <TextBlock Text="Straight into the game" FontWeight="SemiBold" Margin="0,26,0,4"/>
+                    <TextBlock Style="{StaticResource Quiet}" TextWrapping="Wrap" Text="A shortcut that opens the launcher, starts the game and closes the launcher after you quit. If the game crashes, the launcher stays open and tells you why."/>
+                    <WrapPanel Margin="0,10,0,0"><Button x:Name="MakeShortcut" Content="Put it on my desktop" Margin="0,0,10,8"/><Button x:Name="SteamHelp" Content="Add it to Steam" Margin="0,0,10,8"/></WrapPanel>
+                    <StackPanel x:Name="SteamBox" Visibility="Collapsed">
+                        <TextBlock TextWrapping="Wrap" Margin="0,4,0,0" Text="1. In Steam, press Games, then Add a Non-Steam Game, then Browse. Paste the program into the file name box and open it."/>
+                        <TextBlock TextWrapping="Wrap" Margin="0,6,0,0" Text="2. Find it in your library and open its Properties. Paste the launch options there, and give it a better name."/>
+                        <WrapPanel Margin="0,10,0,0"><Button x:Name="SteamExe" Content="Copy the program" Margin="0,0,10,8"/><Button x:Name="SteamLine" Content="Copy the launch options" Margin="0,0,10,8"/></WrapPanel></StackPanel>
+                    <TextBlock x:Name="ShortcutNote" Style="{StaticResource Quiet}" TextWrapping="Wrap" Margin="0,2,0,0"/>
                     <Button x:Name="OpenQuotes" Style="{StaticResource Link}" Content="Edit the quotes" Margin="0,16,0,0"/>
                 </StackPanel></ScrollViewer>
                 <Grid x:Name="SettingsArt" Grid.Column="1"/></Grid>
             <Grid x:Name="ShadersPage" Margin="36,30,30,26"><Grid.ColumnDefinitions><ColumnDefinition Width="*" MinWidth="400"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <StackPanel MaxWidth="640" Margin="0,0,24,0">
                     <TextBlock Style="{StaticResource Head}" Text="Shaders"/>
-                    <TextBlock TextWrapping="Wrap" FontSize="15" Margin="0,12,0,0" Text="Run this once before you play, and again after VODKA updates. It takes about ten minutes and makes the game stutter less."/>
-                    <TextBlock Style="{StaticResource Quiet}" Margin="0,10,0,0" Text="VODKA opens its own window while it works. Leave that one alone. Hiding the loading screen is fine, the work keeps going."/>
+                    <TextBlock x:Name="ShaderAbout" TextWrapping="Wrap" FontSize="15" Margin="0,12,0,0"/>
+                    <TextBlock x:Name="ShaderMore" Style="{StaticResource Quiet}" TextWrapping="Wrap" Margin="0,10,0,0"/>
                     <Border Background="{{panel}}" CornerRadius="8" Padding="16,13" Margin="0,20,0,20"><StackPanel>
                         <TextBlock x:Name="CacheCount" FontSize="20" FontWeight="SemiBold"/><TextBlock x:Name="CacheWhere" Style="{StaticResource Quiet}" Margin="0,4,0,0"/></StackPanel></Border>
                     <WrapPanel><Button x:Name="PrepareButton" Style="{StaticResource Main}" Content="Prepare Shaders" Margin="0,0,12,0"/><Button x:Name="ShowLoading" Content="Show loading screen" Visibility="Collapsed"/></WrapPanel>
@@ -102,13 +123,23 @@ $window = Read-Xaml @"
             <Grid x:Name="ModsPage" Margin="36,30,30,0" Background="Transparent" AllowDrop="True"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                 <StackPanel Margin="0,0,0,14">
                     <TextBlock Style="{StaticResource Head}" Text="Mods"/>
-                    <TextBlock FontSize="15" TextWrapping="Wrap" Margin="0,10,0,0" Text="Drop a mod in here, or press Add mods. Zips, folders, .asi, .dll and .luau files all work."/>
+                    <TextBlock x:Name="ModAbout" FontSize="15" TextWrapping="Wrap" Margin="0,10,0,0"/>
                     <TextBlock Style="{StaticResource Quiet}" Margin="0,6,0,0" Text="Mods are programs that run on your PC. Only add ones you trust."/>
-                    <WrapPanel Margin="0,16,0,0"><Button x:Name="AddMods" Style="{StaticResource Main}" Content="Add mods" Margin="0,0,12,8"/><Button x:Name="AllMods" Margin="0,0,12,8"/><Button x:Name="ModsFolder" Content="Open mods folder" Margin="0,0,12,8"/><Button x:Name="SaveCopies" Content="Save copies" ToolTip="Copies of your story saves, made before a mod goes in or gets turned on" Margin="0,0,12,8"/></WrapPanel>
+                    <WrapPanel Margin="0,16,0,0"><Button x:Name="AddMods" Style="{StaticResource Main}" Content="Add mods" Margin="0,0,12,8"/><Button x:Name="AllMods" Margin="0,0,12,8"/><Button x:Name="ModUpdates" Content="Check for updates" ToolTip="Asks GitHub for the newest version of each mod that says where it lives. Nothing gets installed." Margin="0,0,12,8"/><Button x:Name="ModsFolder" Content="Open mods folder" Margin="0,0,12,8"/><Button x:Name="SaveCopies" Content="Save copies" ToolTip="Copies of your story saves, made before a mod goes in or gets turned on" Margin="0,0,12,8"/></WrapPanel>
                     <WrapPanel x:Name="ModLinks" Margin="0,2,0,0"/>
                     <TextBlock x:Name="ModNote" FontSize="15" TextWrapping="Wrap" Margin="0,8,0,0"/>
                 </StackPanel>
-                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="ModList" Margin="0,0,18,26"/></ScrollViewer></Grid>
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"><StackPanel Margin="0,0,18,26"><StackPanel x:Name="ModBox"/><StackPanel x:Name="ModList"/></StackPanel></ScrollViewer></Grid>
+            <Grid x:Name="LogPage" Margin="36,30,30,26"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                <StackPanel Margin="0,0,0,14">
+                    <TextBlock Style="{StaticResource Head}" Text="Log"/>
+                    <TextBlock x:Name="LogAbout" FontSize="15" TextWrapping="Wrap" Margin="0,10,0,0"/>
+                    <Border x:Name="LogHelp" Background="{{panel}}" CornerRadius="8" Padding="16,13" Margin="0,14,0,0" Visibility="Collapsed"><StackPanel>
+                        <TextBlock Style="{StaticResource Quiet}" Text="The last crash"/><TextBlock x:Name="LogHelpText" TextWrapping="Wrap" FontSize="15" Margin="0,4,0,0"/>
+                        <Button x:Name="LogHelpLink" Style="{StaticResource Link}" Content="Open Microsoft's download page" Margin="0,8,0,0" Visibility="Collapsed"/></StackPanel></Border>
+                    <WrapPanel Margin="0,14,0,0"><Button x:Name="SaveLog" Style="{StaticResource Main}" Content="Save a copy" ToolTip="For a bug report. Your Windows name and your PC's name are taken out." Margin="0,0,12,8"/><Button x:Name="LogFolder" Content="Open the logs folder" Margin="0,0,12,8"/><TextBlock x:Name="LogNote" Style="{StaticResource Quiet}" VerticalAlignment="Center" Margin="2,0,0,8"/></WrapPanel>
+                </StackPanel>
+                <TextBox x:Name="LogText" Grid.Row="1" IsReadOnly="True" FontFamily="Consolas" FontSize="12.5" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" TextWrapping="NoWrap" VerticalContentAlignment="Top" Padding="10,8"><TextBox.Resources><SolidColorBrush x:Key="{x:Static SystemColors.ControlBrushKey}" Color="Transparent"/></TextBox.Resources></TextBox></Grid>
             <Grid x:Name="UpdatesPage" Margin="36,30,30,26"><Grid.ColumnDefinitions><ColumnDefinition Width="*" MinWidth="400"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel MaxWidth="640" Margin="0,0,24,0">
                     <TextBlock Style="{StaticResource Head}" Text="Updates"/>
@@ -139,8 +170,8 @@ $window = Read-Xaml @"
 </Window>
 "@
 foreach ($n in 'Logo', 'Title', 'Sub', 'Tagline', 'Nav', 'SideState', 'ExitButton', 'Pages', 'Backdrop', 'PlayPage', 'Beach', 'Shadow', 'GirlA', 'GirlB', 'PlayButton', 'SheetPlay', 'SheetImage', 'SheetLabel', 'Status', 'Detail',
-    'Swelling', 'Bar', 'MainCredit', 'SettingsPage', 'SettingsPanel', 'SaveButton', 'SaveNote', 'OpenQuotes', 'SettingsArt', 'ShadersPage', 'CacheCount', 'CacheWhere', 'PrepareButton', 'ShowLoading', 'ShaderNote', 'ShadersArt',
-    'Critters', 'ShiftButton', 'ModsPage', 'AddMods', 'AllMods', 'ModsFolder', 'SaveCopies', 'ModLinks', 'ModNote', 'ModList',
+    'Swelling', 'Bar', 'RunClock', 'RunStats', 'FindButton', 'FindNote', 'FindList', 'MakeShortcut', 'SteamHelp', 'SteamBox', 'SteamExe', 'SteamLine', 'ShortcutNote', 'LogPage', 'LogAbout', 'LogHelp', 'LogHelpText', 'LogHelpLink', 'SaveLog', 'LogFolder', 'LogNote', 'LogText', 'MainCredit', 'SettingsPage', 'BuildNote', 'SettingsPanel', 'SaveButton', 'SaveNote', 'OpenQuotes', 'SettingsArt', 'ShadersPage', 'ShaderAbout', 'ShaderMore', 'CacheCount', 'CacheWhere', 'PrepareButton', 'ShowLoading', 'ShaderNote', 'ShadersArt',
+    'Critters', 'ShiftButton', 'ModsPage', 'ModAbout', 'AddMods', 'AllMods', 'ModUpdates', 'ModsFolder', 'SaveCopies', 'ModLinks', 'ModNote', 'ModBox', 'ModList',
     'UpdatesPage', 'UpdateText', 'UpdateHead', 'UpdateState', 'UpdateNotes', 'UpdateBar', 'UpdateNow', 'UpdateCheck', 'UpdateStop', 'UpdatesArt', 'UpdateNeeded',
     'CreditsPage', 'CreditsIntro', 'CreditList', 'QuoteBar', 'Quote', 'Ask', 'AskText', 'AskNo', 'AskYes', 'Scare', 'ScarePic') { Set-Variable -Name $n -Value $window.FindName($n) -Scope Script }
 $script:state = 'idle'; $script:problems = @()
@@ -239,7 +270,7 @@ function Show-Girl([string]$id) {
     if ($script:next.Id -eq $id) { $pic = $script:next.Pic; $script:next = @{ Id = ''; Pic = $null } } else { $pic = Get-GirlPic $id }
     # Full figures stand on the sand. Cropped ones start at the bottom edge of the page.
     $high = if ($g.full) { 810 } else { 855 }
-    $scale = [Math]::Min($high / $pic.PixelHeight, 720 / $pic.PixelWidth)
+    $scale = [Math]::Min([double]($high / $pic.PixelHeight), [double](720 / $pic.PixelWidth))
     $im.Source = $pic; $im.Width = $pic.PixelWidth * $scale; $im.Height = $pic.PixelHeight * $scale
     [Windows.Controls.Canvas]::SetLeft($im, 480 - $im.Width / 2)
     [Windows.Controls.Canvas]::SetTop($im, $(if ($g.full) { 868 } else { 900 }) - $im.Height)
@@ -351,7 +382,7 @@ foreach ($x in @($(if ($script:player -and $Ed.buttonCredit) { $Ed.buttonCredit 
 # ---------- pages ----------
 $script:views = [ordered]@{ Play = $PlayPage }
 foreach ($spec in $Ed.pages) { $g = New-ArtPage $spec; $Pages.Children.Add($g) | Out-Null; $script:views[$spec.name] = $g }
-$script:views['Settings'] = $SettingsPage; $script:views['Shaders'] = $ShadersPage; $script:views['Mods'] = $ModsPage
+$script:views['Settings'] = $SettingsPage; $script:views['Shaders'] = $ShadersPage; $script:views['Mods'] = $ModsPage; $script:views['Log'] = $LogPage
 if ($Ed.update) { $script:views['Updates'] = $UpdatesPage } else { $UpdatesPage.Visibility = 'Collapsed' }
 $script:views['Credits'] = $CreditsPage
 function Show-Page([string]$name) {
@@ -359,8 +390,10 @@ function Show-Page([string]$name) {
     $me = $script:views[$name].Tag
     if ($me -is [hashtable] -and -not $me.Now) { $first = @($me.Spec.items)[0]; Show-Art $me $first }
     $script:pageNow = $name
+    if ($name -in 'Play', 'Settings') { Update-Build }
     if ($name -eq 'Shaders') { Update-CacheInfo }
     if ($name -eq 'Mods') { $ModNote.Text = ''; Update-Mods }
+    if ($name -eq 'Log') { $LogNote.Text = ''; $script:logSize = -1; Update-Log }
 }
 foreach ($k in @($script:views.Keys)) {
     $r = New-Bit 'RadioButton' @{ Style = $window.FindResource('Nav'); Content = $k; Tag = $k }
@@ -370,7 +403,7 @@ Initialize-Updates
 
 # The SFW version points to the adult ones, once they have addresses.
 if (@($Ed.furry).Count -and $Ed.furry) {
-    $Nav.Children.Add((New-Bit 'TextBlock' @{ Text = 'Want the dirty ones?'; Style = $window.FindResource('Quiet'); Margin = '24,18,16,4' })) | Out-Null
+    $Nav.Children.Add((New-Bit 'TextBlock' @{ Text = 'Want the dirty ones?'; Style = $window.FindResource('Quiet'); Margin = '24,10,16,4' })) | Out-Null
     foreach ($x in $Ed.furry) {
         $b = New-Bit 'Button' @{ Style = $window.FindResource('Link'); Content = "$($x.name) (18+)"; Tag = $x.url; ToolTip = $x.url; Margin = '24,0,0,4'; HorizontalAlignment = 'Left' }
         $b.Add_Click({ $script:goTo = $this.Tag; Show-Ask 'That version is for adults. Only go there if you are 18 or older.' "I'm 18+, open it" 'Never mind' { Open-Link $script:goTo } }); $Nav.Children.Add($b) | Out-Null
@@ -389,7 +422,7 @@ function Add-Row([string]$label, [string]$name, [string[]]$items, [string]$text,
         $box = New-Bit 'TextBox' @{ Text = $text }
         if ($folder) {
             $d = New-Bit 'DockPanel' @{}; $b = New-Bit 'Button' @{ Content = 'Browse'; Padding = '14,6'; Margin = '8,0,0,0'; Tag = $box }
-            $b.Add_Click({ $pick = New-Object System.Windows.Forms.FolderBrowserDialog; if ($this.Tag.Text -and (Test-Path -LiteralPath $this.Tag.Text)) { $pick.SelectedPath = $this.Tag.Text }; if ($pick.ShowDialog() -eq 'OK') { $this.Tag.Text = $pick.SelectedPath } })
+            $b.Add_Click({ $pick = New-Object System.Windows.Forms.FolderBrowserDialog; if ($this.Tag.Text -and (Test-Path -LiteralPath $this.Tag.Text)) { $pick.SelectedPath = $this.Tag.Text }; if ($pick.ShowDialog() -eq 'OK') { $this.Tag.Text = $pick.SelectedPath; Update-Build } })
             [Windows.Controls.DockPanel]::SetDock($b, 'Right'); $d.Children.Add($b) | Out-Null; $d.Children.Add($box) | Out-Null; $s.Children.Add($d) | Out-Null
         } else { $s.Children.Add($box) | Out-Null }
     }
@@ -401,8 +434,9 @@ Add-Row 'Game folder' 'GameDirBox' $null $GameDir 'The folder with game_scarlett
 Add-Row 'Console' 'ConsoleBox' @('series-s', 'series-x') $Console '' $false
 Add-Row 'Resolution' 'ResolutionBox' @('1280x720', '1920x1080', '2560x1440', '3840x2160') $Resolution '' $false
 Add-Row 'Frame cap' 'FrameRateBox' @('30', '45', '60', '90', '120') "$FrameRate" '' $false
-Add-Row 'Switches' 'SwitchesBox' $null $Switches 'Extra VODKA settings, like NAME=value;NAME=value.' $false
-Add-Row 'VODKA folder' 'VodkaDirBox' $null $VodkaDir 'The folder with vodka.exe in it.' $true
+Add-Row 'Switches' 'SwitchesBox' $null $Switches 'Extra settings for the build, like NAME=value;NAME=value.' $false
+# Still called VodkaDir inside and in the settings file, so a folder saved by an older version keeps working.
+Add-Row 'Build folder' 'VodkaDirBox' $null $VodkaDir 'The folder of the build you play with, like the one with vodka.exe or WingVIn.exe in it.' $true
 Add-Row 'Shader cache folder' 'CacheDirBox' $null $CacheDir 'Where prepared shaders are kept.' $true
 function Save-Settings {
     if ($NoShow) { return }   # a test never writes over somebody's settings
@@ -410,7 +444,7 @@ function Save-Settings {
         Resolution = "$($ResolutionBox.SelectedItem)"; FrameRate = "$($FrameRateBox.SelectedItem)"; Switches = $SwitchesBox.Text } |
         ConvertTo-Json | Set-Content -LiteralPath $settingsPath -Encoding UTF8
 }
-$SaveButton.Add_Click({ Save-Settings; $SaveNote.Text = "Saved at $(Get-Date -Format 'h:mm tt')."; Update-CacheInfo })
+$SaveButton.Add_Click({ Save-Settings; Update-Build; $SaveNote.Text = "Saved at $(Get-Date -Format 'h:mm tt')."; Update-CacheInfo })
 $OpenQuotes.Add_Click({ if (-not $Seal) { Start-Process notepad.exe -ArgumentList "`"$(Join-Path $Assets 'quotes.txt')`"" } })
 
 # ---------- counting shader files, off to the side so the window never freezes ----------
@@ -424,19 +458,39 @@ $counter = [PowerShell]::Create().AddScript({ param($c)
         } }).AddArgument($script:count)
 $counter.BeginInvoke() | Out-Null
 function Update-CacheInfo {
-    $dir = if ($CacheDirBox.Text.Trim()) { [IO.Path]::Combine($CacheDirBox.Text.Trim(), 'shaders') } else { '' }
+    $b = $script:build; $cache = if ($b -and $b.prepare.Count) { Get-BuildCache $b $CacheDirBox.Text } else { '' }
+    $dir = if ($cache) { [IO.Path]::Combine($cache, 'shaders') } else { '' }
     if ($script:count.Dir -ne $dir) { $script:count.Files = -1; $script:count.Dir = $dir }
     $n = $script:count.Files
     $CacheWhere.Text = $dir
+    if (-not $b -or -not $b.count) {
+        $CacheCount.Text = $(if ($n -gt 0) { '{0:N0} shader files so far' -f $n } else { 'No shader files yet' })
+        if ($script:state -eq 'idle') { $Detail.Text = $(if (-not $b) { $NoBuild } elseif ($b.own) { "Play opens $($b.name)'s own launcher. The settings in here don't apply to it." } else { "Plays with $($b.name)." }) }
+        return
+    }
     $CacheCount.Text = $(if ($n -lt 0) { 'Counting shader files...' } else { '{0:N0} shader files ready' -f $n })
     if ($script:state -eq 'idle' -and $n -ge 0) { $Detail.Text = $(if ($n -lt 1000) { 'No prepared shaders yet. Run Prepare Shaders first.' } else { '{0:N0} shader files ready' -f $n }) }
 }
 
-# ---------- VODKA ----------
-$script:proc = $null; $script:startedAt = Get-Date; $script:shown = $true; $LongLoad = 90
-function Get-Vodka { Get-Process -Name vodka -ErrorAction SilentlyContinue }
-function Stop-Vodka { Get-Vodka | Stop-Process -Force -ErrorAction SilentlyContinue }
-# VODKA starts minimized to keep its text window out of the way, but the game window can start minimized too. This brings the game up, once.
+# ---------- the build ----------
+# app\Builds.ps1 knows the builds. This finds out which one is in the picked folder and shows what goes with it.
+$script:startedAt = Get-Date; $script:shown = $true; $LongLoad = 90; $script:steps = @()
+function Update-Build {
+    $b = $script:build = Get-Build $VodkaDirBox.Text
+    $BuildNote.Text = Get-BuildNote $b $SwitchesBox.Text "$($FrameRateBox.SelectedItem)"
+    # A folder box goes together with its Browse button. A drop-down list doesn't look any different when it's off, so it gets faded.
+    $off = [bool]($b -and $b.own); $GameDirBox.Parent.IsEnabled = $CacheDirBox.Parent.IsEnabled = $SwitchesBox.IsEnabled = -not $off
+    foreach ($x in $ConsoleBox, $ResolutionBox, $FrameRateBox) { $x.IsEnabled = -not $off; $x.Opacity = $(if ($off) { 0.45 } else { 1 }) }
+    foreach ($r in $Nav.Children) { if ($r.Tag -eq 'Shaders') { $r.Visibility = $(if ($b -and -not $b.prepare.Count) { 'Collapsed' } else { 'Visible' }) } }
+    $name = if ($b) { $b.name } else { 'VODKA' }
+    $ShaderAbout.Text = $(if (-not $b -or $b.count) { 'Run this once before you play, and again after VODKA updates. It takes about ten minutes and makes the game stutter less.' } else { "Run this once before you play, and again after $name updates. It makes the game stutter less. $($b.shaderNote)".Trim() })
+    $ShaderMore.Text = "$name opens its own window while it works. Leave that one alone. Hiding the loading screen is fine, the work keeps going."
+    Update-CacheInfo
+}
+# What this launcher started. When that's nothing: the picked build, if it's open already.
+function Get-Vodka { if ($script:proc) { Get-Started } else { $b = Get-Build $VodkaDirBox.Text; if ($b) { Get-Open $b } } }
+function Stop-Vodka { Stop-Started }
+# A build starts minimized to keep its text window out of the way, but the game window can start minimized too. This brings the game up, once.
 function Show-Game([IntPtr]$h) {
     $script:shown = $true
     try {
@@ -444,64 +498,81 @@ function Show-Game([IntPtr]$h) {
         if ([Native.Win]::IsIconic($h)) { [void][Native.Win]::ShowWindowAsync($h, 9) }
     } catch { }   # the game still runs, it just stays on the taskbar
 }
+# Everything the launcher hands to a build, under the names that build uses. What the last start set goes away first.
+$script:handed = @()
 function Set-VodkaEnv {
-    $paths = 'LARP_GAME_DIR', 'LARP_CACHE_DIR', 'LARP_DATA_DIR'
-    Get-ChildItem Env:LARP_* -ErrorAction SilentlyContinue | Where-Object { $paths -notcontains $_.Name } | ForEach-Object { Remove-Item "Env:$($_.Name)" -ErrorAction SilentlyContinue }
-    $env:LARP_GAME_DIR = $GameDirBox.Text
-    $env:LARP_CACHE_DIR = $CacheDirBox.Text
-    $env:LARP_DATA_DIR = Join-Path $VodkaDirBox.Text 'data'
-    $env:LARP_RESOLUTION = $ResolutionBox.SelectedItem
-    $env:LARP_FRAME_RATE = $FrameRateBox.SelectedItem
-    if ((Get-ModStore $VodkaDirBox.Text.Trim()).allOff) { $env:LARP_NO_MODS = '1' }
-    foreach ($pair in ($SwitchesBox.Text -split ';' | Where-Object { $_.Trim() -ne '' })) {
-        $i = $pair.IndexOf('=')
-        # A blank name (like " =X") is skipped instead of stopping the launch.
-        $k = if ($i -gt 0) { $pair.Substring(0, $i).Trim() } else { '' }; if ($k) { Set-Item "Env:$k" $pair.Substring($i + 1).Trim() }
-    }
+    $b = Get-Build $VodkaDirBox.Text; foreach ($k in $script:handed) { Remove-Item "Env:$k" -ErrorAction SilentlyContinue }; $script:handed = @()
+    if (-not $b -or $b.own) { return }
+    if ($b.prefix -eq 'LARP') { Remove-Item Env:LARP_* -ErrorAction SilentlyContinue }
+    $x = $b.prefix; $set = [ordered]@{ "${x}_GAME_DIR" = $GameDirBox.Text; "${x}_CACHE_DIR" = (Get-BuildCache $b $CacheDirBox.Text); "${x}_DATA_DIR" = (Get-BuildData $b); "${x}_RESOLUTION" = "$($ResolutionBox.SelectedItem)" }
+    if (-not $b.rates.Count -or "$($FrameRateBox.SelectedItem)" -in $b.rates) { $set["${x}_FRAME_RATE"] = "$($FrameRateBox.SelectedItem)" }
+    if ((Get-ModStore $b.Home).allOff) { $set["${x}_NO_MODS"] = '1' }
+    $more = (Get-BuildSwitches $b $SwitchesBox.Text).Set; foreach ($k in $more.Keys) { $set[$k] = $more[$k] }
+    foreach ($k in $set.Keys) { Set-Item "Env:$k" $set[$k] }; $script:handed = @($set.Keys)
 }
 function Test-Has([string]$dir, [string]$file) { $dir.Trim() -and (Test-Path -LiteralPath ([IO.Path]::Combine($dir.Trim(), $file))) }
 function Test-Ready {
-    if (-not (Test-Has $VodkaDirBox.Text 'vodka.exe')) { Show-Ask "There's no vodka.exe in the VODKA folder. Pick the right folder in Settings." 'Open Settings' 'Not now' { Open-Page 'Settings' }; return $false }
-    if (-not (Test-Has $GameDirBox.Text 'game_scarlett_master.exe')) { Show-Ask 'Pick your game folder in Settings first. It has to have game_scarlett_master.exe in it.' 'Open Settings' 'Not now' { Open-Page 'Settings' }; return $false }
+    Update-Build
+    if (-not $script:build) { Show-Ask $NoBuild 'Open Settings' 'Not now' { Open-Page 'Settings' }; return $false }
+    if (-not $script:build.own -and -not (Test-Has $GameDirBox.Text 'game_scarlett_master.exe')) { Show-Ask 'Pick your game folder in Settings first. It has to have game_scarlett_master.exe in it.' 'Open Settings' 'Not now' { Open-Page 'Settings' }; return $false }
     $true
 }
 function Open-Page([string]$name) { foreach ($r in $Nav.Children) { if ($r.Tag -eq $name) { $r.IsChecked = $true } } }
 function Set-Idle([string]$text) {
-    $script:state = 'idle'; $script:proc = $null; $Status.Text = $text; $Swelling.Text = "$($Words.meter)... 0%"; $Bar.Value = 0
+    $script:state = 'idle'; Clear-Started; $Status.Text = $text; $Swelling.Text = "$($Words.meter)... 0%"; $Bar.Value = 0
     Set-PlayLook $false; $ShowLoading.Visibility = 'Collapsed'; Update-CacheInfo
 }
+# Starts the build and says so if Windows won't.
+function Start-Ran([string]$with, [bool]$small, [string]$log = '') {
+    $script:ran = $script:build
+    try { Start-Program $script:ran $with $small $log (Get-LogHead); $true } catch { $why = $_.Exception.Message; Set-Idle 'Nothing was started.'; Show-Ask $why 'OK' 'Close' { }; $false }
+}
+function Start-Step { $with = $script:steps[0]; $script:steps = @($script:steps | Select-Object -Skip 1); Start-Ran $with $true }
 function Start-Prepare {
     Save-Settings; Set-VodkaEnv; Update-CacheInfo
-    $script:proc = Start-Process -FilePath (Join-Path $VodkaDirBox.Text 'vodka.exe') -ArgumentList @('prepare-shaders', "`"$($GameDirBox.Text)`"", '--console', $ConsoleBox.SelectedItem, '--prepare-mode', 'full') -WorkingDirectory $VodkaDirBox.Text -PassThru -WindowStyle Minimized
-    $script:proc.Handle | Out-Null   # keeps the exit code readable after it closes
+    $script:steps = @($script:build.prepare | ForEach-Object { Format-BuildArgs $_ $GameDirBox.Text $ConsoleBox.SelectedItem })
+    if (-not (Start-Step)) { return }
     $script:state = 'preparing'; $script:startedAt = Get-Date; $script:grewAt = Get-Date; $script:had = $script:count.Files; $script:most = $script:had
-    $Status.Text = 'Preparing shaders. This takes about ten minutes.'; $Detail.Text = ''; $ShaderNote.Text = ''
+    $Status.Text = $(if ($script:ran.count) { 'Preparing shaders. This takes about ten minutes.' } else { 'Preparing shaders.' }); $Detail.Text = ''; $ShaderNote.Text = ''
     Set-PlayLook $true; Show-Loading
 }
 function Start-Game {
-    [void]@(Clear-PulledMods); Save-Settings; Set-VodkaEnv
-    $exe = Join-Path $GameDirBox.Text 'game_scarlett_master.exe'
-    $script:proc = Start-Process -FilePath (Join-Path $VodkaDirBox.Text 'vodka.exe') -ArgumentList @('run', "`"$exe`"", '--execute', '--console', $ConsoleBox.SelectedItem) -WorkingDirectory $VodkaDirBox.Text -PassThru -WindowStyle Minimized
-    $script:proc.Handle | Out-Null   # keeps the exit code readable after it closes
-    $script:state = 'loading'; $script:startedAt = Get-Date; $script:shown = $false
+    [void]@(Clear-PulledMods); Save-Settings; Set-VodkaEnv; $b = $script:build
+    $extra = @(if ($Ed.bundled -and 'hook' -in $b.loads) { Start-BundledBefore $b.Home })
+    # Without a title bar to follow, nobody knows which window is the game's, so none of them starts minimized.
+    if (-not (Start-Ran (Format-BuildArgs @('run', '{exe}', '--execute', '--console', '{console}') $GameDirBox.Text $ConsoleBox.SelectedItem) $b.title $(if ($keepRuns) { New-RunLog $logDir } else { '' }))) { return }
+    $script:state = 'loading'; $script:startedAt = Get-Date; $script:shown = $false; $script:said = $null; Clear-Help
     $Status.Text = $Words.starting; $Detail.Text = ''; $Swelling.Text = "$($Words.meter)... 0%"; $Bar.Value = 0
     Set-PlayLook $true
     if ($script:player) { Set-SheetMode $script:player 'press' }
+    if ($Ed.bundled -and 'hook' -in $b.loads) { $extra += @(Start-BundledAfter $b.Home $script:proc.Id); if ($extra.Count) { $Detail.Text = $extra -join ' ' } }
+}
+# A build with its own launcher: open that, and leave the rest to it.
+function Start-Own {
+    Save-Settings; Set-VodkaEnv; if (-not (Start-Ran '' $false)) { return }
+    $script:state = 'open'; $script:startedAt = Get-Date; Set-PlayLook $true; Show-Own
+}
+function Show-Own {
+    $n = $script:ran.name; $Swelling.Text = "$n is open"; $Bar.Value = 0; $Status.Text = "$n is open. Start the game in its window."
+    $Detail.Text = "$n uses its own settings. Console, resolution, frame cap, switches and the folders in here don't apply to it."
 }
 function OnPrepare {
-    if ($script:state -ne 'idle' -or -not (Test-Ready)) { return }
-    if (Get-Vodka) { Show-Ask "VODKA is already running. Close it or let it finish, then try again." 'Try again' 'OK' { OnPrepare }; return }
+    if ($script:state -ne 'idle' -or -not (Test-Ready) -or -not $script:build.prepare.Count) { return }
+    if (Get-Vodka) { Show-Ask "$($script:build.name) is already running. Close it or let it finish, then try again." 'Try again' 'OK' { OnPrepare }; return }
     Start-Prepare
 }
 function OnPlay {
     if ($script:state -ne 'idle' -or -not (Test-Ready)) { return }
-    if (Get-Vodka) { Show-Ask 'VODKA is still running from before. It might be preparing shaders. Stop it and start the game?' 'Stop it and play' 'Leave it' { Stop-Vodka; Start-Sleep -Milliseconds 300; Start-Game }; return }
+    $n = $script:build.name
+    if ($script:build.own) { if (Get-Vodka) { Show-Ask "$n is open already. Use that window, or close it and try again." 'Try again' 'OK' { OnPlay } } else { Start-Own }; return }
+    if (Get-Vodka) { Show-Ask "$n is still running from before. It might be preparing shaders. Stop it and start the game?" 'Stop it and play' 'Leave it' { Get-Vodka | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 300; Start-Game }; return }
     Start-Game
 }
 function OnExit {
     if ($script:state -eq 'idle') { $window.Close() }
     elseif ($script:state -eq 'preparing') { Show-Ask 'Stop preparing shaders? The finished ones are kept, so you can pick it up later.' 'Stop it' 'Keep going' { Stop-Vodka; Close-Loading; Set-Idle 'Shader prep stopped. Run it again any time.' } }
-    else { Show-Ask $Words.ask $Words.askYes $Words.askNo { Stop-Vodka; Set-Idle $Words.stopped } }
+    elseif ($script:state -eq 'open') { Show-Ask "Close $($script:ran.name)? If the game is running, that closes too." 'Close it' 'Leave it open' { Stop-Vodka; Set-Idle "$($script:ran.name) is closed." } }
+    else { Show-Ask $Words.ask $Words.askYes $Words.askNo { Stop-Vodka; Close-Session; Set-Idle $Words.stopped } }
 }
 function Format-Time([TimeSpan]$span) { '{0}:{1:00}' -f [Math]::Floor($span.TotalMinutes), $span.Seconds }
 function OnPreparing {
@@ -509,50 +580,181 @@ function OnPreparing {
     if ($script:had -lt 0) { $script:had = $script:count.Files }
     if ($n -gt $script:most) { $script:most = $n; $script:grewAt = $now }
     if ($script:proc.HasExited) {
-        $code = $script:proc.ExitCode
+        $code = $script:proc.ExitCode; if ($code -eq 0 -and $script:steps.Count) { [void](Start-Step); return }
         if ($code -eq 0) { $text = 'Shaders are ready.'; $more = 'Done in {0}. Go play.' -f (Format-Time ($now - $script:startedAt)) }
-        else { $text = 'Shader prep stopped early.'; $more = "VODKA closed with code $code. The finished shaders are kept, so run it again and it picks up where it stopped." }
+        else { $text = 'Shader prep stopped early.'; $more = "$($script:ran.name) closed with code $code. The finished shaders are kept, so run it again and it picks up where it stopped." }
         Complete-Loading $text $more ($code -eq 0); Set-Idle $text; $ShaderNote.Text = "$text $more"; return
     }
     $quiet = $now - $script:grewAt
     # With a nearly full cache the file count says nothing, so the bar waits instead of guessing.
-    $guess = if ($script:had -ge $ShaderGoal * 0.9) { -1 } else { [Math]::Min(99, [int][Math]::Floor($n * 100 / $ShaderGoal)) }
+    $guess = if (-not $script:ran.count -or $script:had -ge $ShaderGoal * 0.9) { -1 } else { [Math]::Min(99, [int][Math]::Floor($n * 100 / $ShaderGoal)) }
     $line = '{0:N0} shader files ready, {1} so far.' -f $n, (Format-Time ($now - $script:startedAt))
-    if ($quiet.TotalSeconds -ge $QuietLimit) { $line += " Nothing new for $(Format-Time $quiet). Check the VODKA window if this keeps up." }
+    if (-not $script:ran.count) { $line = "Working for $(Format-Time ($now - $script:startedAt)). $($script:ran.name)'s own window shows how far it is." }
+    elseif ($quiet.TotalSeconds -ge $QuietLimit) { $line += " Nothing new for $(Format-Time $quiet). Check the VODKA window if this keeps up." }
     $Swelling.Text = $(if ($guess -ge 0) { "Shaders, about $guess%" } else { 'Checking shaders' }); $Bar.Value = [Math]::Max(0, $guess); $Detail.Text = $line
     Update-Loading $guess $line
+}
+# The small line under the status. Windows gives no title for a hidden window, so then there's no frame rate to show, and 0 would be made up.
+# The last one stays for a few seconds, since a single look can miss it too.
+function Format-Speed([double]$gb) {
+    if ($script:said -and ((Get-Date) - $script:said.At).TotalSeconds -lt 3) { "$($script:said.Text), $gb GB" }
+    elseif ($script:state -eq 'playing') { "$gb GB. The frame rate shows again once the game's window does." } else { "$gb GB" }
 }
 # Every half a second. The game's title bar says "N fps X ms/frame N draws/frame".
 function OnTick {
     if ($script:state -eq 'preparing') { OnPreparing }
+    elseif ($script:state -eq 'open') { if (@(Get-Vodka).Count) { Show-Own } else { Set-Idle "$($script:ran.name) is closed."; if ($CloseAfter) { $window.Close() } } }
     elseif ($script:state -ne 'idle') {
-        $p = Get-Vodka | Select-Object -First 1
-        if (-not $p) { Set-Idle $(if ($script:proc -and $script:proc.HasExited -and $script:proc.ExitCode -eq 0) { $Words.stopped } else { 'The game closed or crashed.' }) }
+        $all = @(Get-Vodka); $p = @($all | Where-Object MainWindowTitle -match '\d+ fps [\d.]+ ms/frame') + $all | Select-Object -First 1
+        if (-not $p) { Complete-Run $(if ($script:proc -and $script:proc.HasExited) { $script:proc.ExitCode }) }
         else {
             $draws = 0; $fps = 0; $gb = [Math]::Round($p.PrivateMemorySize64 / 1GB, 1)
-            if ($p.MainWindowTitle -match '(\d+) fps [\d.]+ ms/frame (\d+) draws') { $fps = [int]$matches[1]; $draws = [int]$matches[2]; if (-not $script:shown) { Show-Game $p.MainWindowHandle } }
-            if ($draws -gt 1000 -or $script:state -eq 'playing') {   # more than 1,000 draws a frame means the world is in
+            if ($p.MainWindowTitle -match '(\d+) fps [\d.]+ ms/frame (\d+) draws') { $fps = [int]$matches[1]; $draws = [int]$matches[2]; $script:said = @{ At = Get-Date; Text = "$fps fps, $draws draws per frame" }; if (-not $script:shown) { Show-Game $p.MainWindowHandle } }
+            if (-not $script:ran.title) {   # nothing to follow, so it only says that it's running
+                $script:state = 'playing'; $Status.Text = "$($script:ran.name) is running."; $Detail.Text = "$gb GB. It doesn't say how far the game has loaded."; $Swelling.Text = 'Running'; $Bar.Value = 0
+            } elseif ($draws -gt 1000 -or $script:state -eq 'playing') {   # more than 1,000 draws a frame means the world is in
                 if ($script:state -ne 'playing') { $script:state = 'playing'; Set-PlayLook $true }
-                $Status.Text = $Words.playing; $Detail.Text = "$fps fps, $draws draws per frame, $gb GB"; $Swelling.Text = $Words.done; $Bar.Value = 100
+                $Status.Text = $Words.playing; $Detail.Text = Format-Speed $gb; $Swelling.Text = $Words.done; $Bar.Value = 100
             } else {
                 # The load takes about a minute: 1.5% a second, held under 69% until the world is in.
                 $secs = ((Get-Date) - $script:startedAt).TotalSeconds; $pct = [Math]::Min(68, [int]($secs * 1.5))
                 # The first start after a VODKA update read its whole shader cache again. That took 8 minutes on the PC this was measured on.
-                if ($secs -ge $LongLoad) { $Status.Text = 'Still loading. The first start after an update can take about 10 minutes.' }
-                $Swelling.Text = "$($Words.meter)... $pct%"; $Bar.Value = $pct; $Detail.Text = "$fps fps, $draws draws per frame, $gb GB"
+                if ($secs -ge $LongLoad) { $Status.Text = $(if ($script:ran.count) { 'Still loading. The first start after an update can take about 10 minutes.' } else { 'Still loading. The first start can take a lot longer than the next ones.' }) }
+                $Swelling.Text = "$($Words.meter)... $pct%"; $Bar.Value = $pct; $Detail.Text = Format-Speed $gb
             }
+            if ($script:state -eq 'playing') { Step-Session $fps $gb }
         }
     } elseif ($script:pageNow -in 'Shaders', 'Play') { Update-CacheInfo }
     $SideState.Text = $(if ($script:state -eq 'idle') { '' } else { $Swelling.Text })
+    if ($script:pageNow -eq 'Log') { Update-Log }
+    if ($script:find) { Step-Finding }
 }
+
+# ---------- after the game ----------
+# app\Runs.ps1 reads the log and knows the crashes. A test never writes to somebody's play time or logs.
+$logDir = Join-Path $Root 'logs'; $timesPath = Join-Path $Root 'play-time.json'; $keepRuns = -not $NoShow
+$script:help = $null; $script:session = $null; $script:lastRun = ''; $script:logSize = -1; $script:times = Read-Times $timesPath
+function Get-LogHead {
+    $b = $script:build; $ver = if ($Ed.version) { " $($Ed.version)" } else { '' }
+    "$($Ed.windowTitle)$ver, $($b.name), $($ConsoleBox.SelectedItem), $($ResolutionBox.SelectedItem), frame cap $($FrameRateBox.SelectedItem), started $((Get-Date).ToString('yyyy-MM-dd HH:mm'))`r`n"
+}
+# The game is gone. A normal close goes back to ready, anything else gets looked up and explained.
+function Complete-Run($code) {
+    $b = $script:ran; Close-Session
+    if ($code -eq 0) { Set-Idle $Words.stopped; if ($CloseAfter) { $window.Close() }; return }
+    $on = @(try { if (-not (Get-ModStore $b.Home).allOff) { Get-Mods $b.Home | ForEach-Object Parts | Where-Object On | ForEach-Object Rel } } catch { })
+    $script:help = Get-CrashHelp $b $code $(if ($keepRuns) { Read-LogEnd "$logDir\game.log" 512 } else { '' }) $GameDirBox.Text $on
+    Set-Idle 'The game closed or crashed.'; Show-Help
+}
+function Show-Help {
+    $h = $script:help; $text = $h.What + "`n`n" + (@($h.Try | ForEach-Object { "- $_" }) -join "`n")
+    $LogHelpText.Text = $text; $LogHelp.Visibility = 'Visible'; $LogHelpLink.Visibility = $(if ($h.Link) { 'Visible' } else { 'Collapsed' })
+    Show-Ask "The game crashed.`n`n$text" 'Show the log' 'Close' { Open-Page 'Log' }
+}
+function Clear-Help { $script:help = $null; $LogHelp.Visibility = 'Collapsed' }
+$LogHelpLink.Add_Click({ if ($script:help) { Open-Link $script:help.Link } })
+
+# Counted from when the world is in, about twice a second. A PC that went to sleep doesn't count as playing.
+# 0.0 and 5.0, because with 0 and 5 PowerShell rounds the half seconds to whole ones.
+function Step-Session([int]$fps, [double]$gb) {
+    $now = Get-Date; if (-not $script:session) { $script:session = @{ At = $now; Secs = 0.0; Saved = 0.0; Fps = 0.0; N = 0; Gb = 0.0 } }
+    $s = $script:session; $s.Secs += [Math]::Max(0.0, [Math]::Min(5.0, ($now - $s.At).TotalSeconds)); $s.At = $now; $s.Gb = [Math]::Max($s.Gb, $gb); if ($fps -gt 0) { $s.Fps += $fps; $s.N++ }
+    if ($s.Secs - $s.Saved -ge 60) { Save-Session }   # so a PC that crashes with the game costs a minute at most
+    Update-RunStats
+}
+function Save-Session {
+    $s = $script:session; if (-not $s -or -not $keepRuns -or $s.Secs -le $s.Saved) { return }
+    try { $script:times = Add-Time $timesPath ($s.Secs - $s.Saved) $s.Secs ($s.Saved -eq 0); $s.Saved = $s.Secs } catch { }   # a full disk never gets in the way of the game
+}
+function Close-Session {
+    $s = $script:session; if ($s) { Save-Session; $script:lastRun = "Last time: $(Format-Long $s.Secs)$(if ($s.N) { ', {0:N0} fps on average' -f ($s.Fps / $s.N) })."; $script:session = $null }
+    Update-RunStats
+}
+function Update-RunStats {
+    $s = $script:session; $all = $script:times.seconds; $line = @()
+    if ($s) {
+        $RunClock.Text = Format-Clock $s.Secs; if ($s.N) { $line += '{0:N0} fps on average, {1} GB at most.' -f ($s.Fps / $s.N), $s.Gb }
+        $all += $s.Secs - $s.Saved; if ($all -ge $s.Secs + 60) { $line += "$(Format-Long $all) in total." }
+    } else { if ($all -ge 60) { $line += "You've played $(Format-Long $all)." }; if ($script:lastRun) { $line += $script:lastRun } }
+    $RunClock.Visibility = $(if ($s) { 'Visible' } else { 'Collapsed' }); $RunStats.Text = $line -join ' '; $RunStats.Visibility = $(if ($line.Count) { 'Visible' } else { 'Collapsed' })
+}
+
+# ---------- log page ----------
+# Only reads the file again when it has grown, and stays where you scrolled to.
+function Update-Log {
+    $file = "$logDir\game.log"; $size = if ([IO.File]::Exists($file)) { (New-Object IO.FileInfo $file).Length } else { 0 }
+    $SaveLog.IsEnabled = $LogFolder.IsEnabled = $size -gt 0; $b = $script:build
+    $LogAbout.Text = $(if ($b -and $b.own) { "$($b.name) starts the game by itself, so its log isn't in here. Look in its own launcher.$(if ($size) { ' This is the last game that this launcher started.' })" }
+        elseif ($script:state -in 'loading', 'playing') { "What $($script:ran.name) says while the game is running." } elseif ($size) { 'What the last game said, from start to end.' } else { 'Nothing yet. Once you play, everything the build says shows up here.' })
+    if ($size -eq $script:logSize) { return }
+    $down = $script:logSize -lt 0 -or $LogText.VerticalOffset + $LogText.ViewportHeight -ge $LogText.ExtentHeight - 30; $at = $LogText.VerticalOffset
+    $script:logSize = $size; $LogText.Text = Read-LogEnd $file 96; if ($down) { $LogText.ScrollToEnd() } else { $LogText.ScrollToVerticalOffset($at) }
+}
+# One text file for a bug report. Nothing gets uploaded, it's yours to send.
+function Save-LogCopy([string]$to) {
+    $h = $script:help; $on = @(try { $d = Get-ModDir; if ($d) { Get-Mods $d | ForEach-Object Parts | Where-Object On | ForEach-Object Rel } } catch { }); $w = [Environment]::OSVersion.Version
+    $top = @("Windows $w", "Mods that are on: $(if ($on.Count) { $on -join ', ' } else { 'none' })"); if ($h) { $top += "What the launcher made of it: $($h.What) $(if ($h.Code) { "($($h.Code))" })" }
+    [IO.File]::WriteAllText($to, (Hide-Names (($top -join "`r`n") + "`r`n`r`n" + (Read-LogEnd "$logDir\game.log" 8192))))
+}
+$SaveLog.Add_Click({
+        $pick = New-Object Microsoft.Win32.SaveFileDialog; $pick.FileName = "$($Ed.title.ToLower())-log-$((Get-Date).ToString('yyyy-MM-dd')).txt"; $pick.Filter = 'Text (*.txt)|*.txt'; $pick.InitialDirectory = [Environment]::GetFolderPath('Desktop')
+        if ($pick.ShowDialog($window)) { try { Save-LogCopy $pick.FileName; $LogNote.Text = 'Saved. Have a look at it before you send it to anyone.' } catch { $LogNote.Text = "That didn't work. $($_.Exception.GetBaseException().Message)" } }
+    })
+$LogFolder.Add_Click({ if ([IO.Directory]::Exists($logDir)) { Start-Process explorer.exe "`"$logDir`"" } })
+
+# ---------- finding the game and the build ----------
+# app\Finding.ps1 does the looking. An empty box gets filled in when there's only one to pick from. Nothing is saved until you press Save settings.
+$script:find = $null
+function Start-Find([string[]]$roots = (Get-FindRoots $Root)) {
+    if ($script:find) { return }; $FindList.Children.Clear(); $FindNote.Text = 'Looking...'; $FindButton.IsEnabled = $false; $script:find = Start-Finding $roots
+}
+function Step-Finding {
+    $f = $script:find; if (-not $f.Done) { $FindNote.Text = 'Looking... {0:N0} folders so far.' -f $f.Seen; return }
+    $script:find = $null; $FindButton.IsEnabled = $true; $games = @($f.Games.ToArray() | Select-Object -Unique); $found = @(Get-FoundBuilds $f); $did = @()
+    if ($games.Count -eq 1 -and -not (Test-Has $GameDirBox.Text $GameExe)) { $GameDirBox.Text = $games[0]; $did += 'your game' }
+    if ($found.Count -eq 1 -and -not (Get-Build $VodkaDirBox.Text)) { $VodkaDirBox.Text = $found[0].Home; $did += $found[0].name }
+    foreach ($g in $games) { if ($g -ne $GameDirBox.Text.Trim().TrimEnd('\')) { Add-Found 'Game' $g $GameDirBox } }
+    foreach ($b in $found) { if ($b.Home -ne $VodkaDirBox.Text.Trim().TrimEnd('\')) { Add-Found $b.name $b.Home $VodkaDirBox } }
+    $no = @(if (-not $games.Count) { 'your game' }; if (-not $found.Count) { 'a build' })
+    $FindNote.Text = @(if ($did.Count) { "Found $($did -join ' and ') and filled it in below. Press Save settings to keep it." }; if ($FindList.Children.Count) { 'Pick from the list if you want another one.' }
+        if ($no.Count) { "Couldn't find $($no -join ' or ')$(if ($f.Late) { ' in time' }). Use Browse and pick the folder yourself." }; if (-not $did.Count -and -not $FindList.Children.Count -and -not $no.Count) { 'What you have picked is all there is.' }) -join ' '
+    Update-Build
+}
+function Add-Found([string]$what, [string]$path, $box) {
+    $d = New-Bit 'DockPanel' @{ Margin = '0,8,0,0' }; $b = New-Bit 'Button' @{ Content = 'Use this'; Padding = '14,6'; Margin = '10,0,0,0'; Tag = @{ Box = $box; Path = $path; Row = $d } }
+    $b.Add_Click({ $t = $this.Tag; $t.Box.Text = $t.Path; $FindList.Children.Remove($t.Row); $FindNote.Text = 'Filled in below. Press Save settings to keep it.'; Update-Build })
+    [Windows.Controls.DockPanel]::SetDock($b, 'Right'); [void]$d.Children.Add($b); [void]$d.Children.Add((New-Bit 'TextBlock' @{ Text = "${what}: $path"; TextWrapping = 'Wrap'; VerticalAlignment = 'Center' })); [void]$FindList.Children.Add($d)
+}
+$FindButton.Add_Click({ Start-Find })
+function Show-FirstStart {
+    if ((Get-Build $VodkaDirBox.Text) -and (Test-Has $GameDirBox.Text $GameExe)) { return }
+    Show-Ask 'First time here? I can look for your game and your build on this PC. It only reads the names of folders and files, and nothing leaves your PC.' 'Look for them' "I'll pick them myself" { Open-Page 'Settings'; Start-Find }
+}
+
+# ---------- straight into the game ----------
+function Save-Shortcut([string]$folder) {
+    $icon = Join-Path $Root 'shortcut.ico'
+    try {
+        $e = New-Object Windows.Media.Imaging.PngBitmapEncoder; $e.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create((New-Object Windows.Media.Imaging.TransformedBitmap $Logo.Source, (New-Object Windows.Media.ScaleTransform (128 / $Logo.Source.PixelWidth), (128 / $Logo.Source.PixelHeight)))))
+        $m = New-Object IO.MemoryStream; $e.Save($m); Write-Icon $icon $m.ToArray() 128
+    } catch { $icon = '' }   # then it gets the plain PowerShell icon
+    $to = Join-Path $folder "Play $($Ed.windowTitle -replace ' Launcher$').lnk"; New-StartShortcut $to $SealScript $icon "Starts the game with $($Ed.windowTitle)"; $to
+}
+$MakeShortcut.Add_Click({ try { $to = Save-Shortcut ([Environment]::GetFolderPath('Desktop')); $ShortcutNote.Text = "There's a new shortcut on your desktop: $([IO.Path]::GetFileNameWithoutExtension($to)). If you move the launcher, make a new one." } catch { $ShortcutNote.Text = "That didn't work. $($_.Exception.GetBaseException().Message)" } })
+function Copy-Line([string]$text, [string]$said) { try { [Windows.Clipboard]::SetText($text); $ShortcutNote.Text = $said } catch { $ShortcutNote.Text = "Another program is using the clipboard. Try again." } }
+$SteamHelp.Add_Click({ $SteamBox.Visibility = $(if ($SteamBox.Visibility -eq 'Visible') { 'Collapsed' } else { 'Visible' }); $ShortcutNote.Text = '' })
+$SteamExe.Add_Click({ Copy-Line $PowerShellExe 'Copied the program.' })
+$SteamLine.Add_Click({ Copy-Line (Get-StartLine $SealScript $true) 'Copied the launch options.' })
 
 # ---------- mods ----------
 # app\Mods.ps1 does the file work. This is the page in front of it.
 $script:adding = $null
-function Get-ModDir { $d = $VodkaDirBox.Text.Trim(); if (Test-Has $d 'vodka.exe') { [IO.Path]::GetFullPath($d).TrimEnd('\') } }
+# The folder mods go into. Nothing when there's no build, or when it keeps its mods to itself.
+function Get-ModDir { $b = Get-Build $VodkaDirBox.Text; if ($b -and @($b.loads).Count) { $b.Home } }
+function Get-NoMods { $b = Get-Build $VodkaDirBox.Text; if ($b) { "$($b.name) looks after its own mods. Add them in its own launcher." } else { $NoBuild } }
 function Test-ModsFree {
-    if (-not (Get-ModDir)) { $ModNote.Text = "There's no vodka.exe in the VODKA folder. Pick the right folder in Settings."; return $false }
-    if ($script:state -ne 'idle' -or (Get-Vodka)) { $ModNote.Text = 'Close the game and VODKA first. Mods can only change while they''re closed.'; return $false }
+    if (-not (Get-ModDir)) { $ModNote.Text = Get-NoMods; return $false }
+    if ($script:state -ne 'idle' -or (Get-Vodka)) { $ModNote.Text = "Close the game and $((Get-Build $VodkaDirBox.Text).name) first. Mods can only change while they're closed."; return $false }
     $true
 }
 # Our own mods that got pulled leave when this page opens and before the game starts. If one can't be moved, the game still starts.
@@ -582,18 +784,37 @@ function New-ModRow($mod, [bool]$allOff) {
     $s.Children.Add((New-Bit 'TextBlock' @{ Text = $mod.Name; FontSize = 16; FontWeight = 'SemiBold'; TextTrimming = 'CharacterEllipsis'; ToolTip = $mod.From.Replace('/', '\') })) | Out-Null
     $s.Children.Add((New-Bit 'TextBlock' @{ Text = $mod.What; Style = $window.FindResource('Quiet') })) | Out-Null
     if ($mod.Note) { $s.Children.Add((New-Bit 'TextBlock' @{ Text = $mod.Note; TextWrapping = 'Wrap'; FontSize = 13; Foreground = $Swelling.Foreground; Margin = '0,2,0,0' })) | Out-Null }
+    $news = Get-ModNews (Get-ModDir) $mod
+    if ($news) {
+        $w = New-Bit 'WrapPanel' @{ Margin = '0,3,0,0' }; $w.Children.Add((New-Bit 'TextBlock' @{ Text = $news.Text; FontSize = 13; FontWeight = 'SemiBold'; Foreground = $Swelling.Foreground; Margin = '0,0,10,0'; VerticalAlignment = 'Center' })) | Out-Null
+        $w.Children.Add((New-Link 'Get it' $news.Page)) | Out-Null; $s.Children.Add($w) | Out-Null
+    }
     if (-not $mod.On) { $s.Opacity = 0.6 }
     $d.Children.Add($side) | Out-Null; $d.Children.Add($s) | Out-Null; $row.Child = $d; $row.Tag = $mod; $row
 }
+# One of the mods that come with the launcher (app\Bundled.ps1), before it's put in. After that it's in the list like any other.
+function New-BoxRow($mod) {
+    $row = New-Bit 'Border' @{ Background = $AllMods.Background; CornerRadius = '8'; Padding = '16,11'; Margin = '0,0,0,8'; Tag = $mod }; $d = New-Bit 'DockPanel' @{}
+    $b = New-Bit 'Button' @{ Style = $window.FindResource('Main'); Content = $(if ($script:board -and $mod.Get) { 'Stop' } elseif ($mod.In) { 'Get them' } else { 'Put it in' }); Padding = '16,8'; Margin = '14,0,0,0'; VerticalAlignment = 'Center'; Tag = $mod }; [Windows.Controls.DockPanel]::SetDock($b, 'Right')
+    $b.Add_Click({ Invoke-Bundled $this.Tag.id })
+    $s = New-Bit 'StackPanel' @{ VerticalAlignment = 'Center' }
+    $s.Children.Add((New-Bit 'TextBlock' @{ Text = $mod.name; FontSize = 16; FontWeight = 'SemiBold' })) | Out-Null
+    $s.Children.Add((New-Bit 'TextBlock' @{ Text = $mod.what; Style = $window.FindResource('Quiet') })) | Out-Null
+    $s.Children.Add((New-Bit 'TextBlock' @{ Text = "It needs ViceHook, so that goes in with it."; TextWrapping = 'Wrap'; FontSize = 13; Foreground = $Swelling.Foreground; Margin = '0,2,0,0' })) | Out-Null
+    $d.Children.Add($b) | Out-Null; $d.Children.Add($s) | Out-Null; $row.Child = $d; $row
+}
 function Update-Mods {
-    $ModList.Children.Clear(); $dir = Get-ModDir; $GetVise.Visibility = 'Collapsed'; $script:mods = @()
-    $AddMods.IsEnabled = $AllMods.IsEnabled = $ModsFolder.IsEnabled = $SaveCopies.IsEnabled = [bool]$dir
-    if (-not $dir) { $AllMods.Content = 'Turn all mods off'; $ModNote.Text = "There's no vodka.exe in the VODKA folder. Pick the right folder in Settings."; return }
+    $ModBox.Children.Clear(); $ModList.Children.Clear(); $dir = Get-ModDir; $GetVise.Visibility = 'Collapsed'; $script:mods = @()
+    $AddMods.IsEnabled = $AllMods.IsEnabled = $ModsFolder.IsEnabled = [bool]$dir; $SaveCopies.IsEnabled = $dir -and (Get-SaveDir $dir); $ModUpdates.IsEnabled = $dir -and -not $script:modUpd.Jobs
+    $b = Get-Build $VodkaDirBox.Text; $AllMods.Visibility = $(if ($b -and -not $b.prefix) { 'Collapsed' } else { 'Visible' })
+    $ModAbout.Text = $(if (-not $b -or 'vise' -in $b.loads) { 'Drop a mod in here, or press Add mods. Zips, folders, .asi, .dll and .luau files all work.' } elseif ('native' -in $b.loads) { "Drop a mod in here, or press Add mods. $($b.name) loads .asi and .dll mods, also from a zip or a folder." } elseif ('dll' -in $b.loads) { "Drop a mod in here, or press Add mods. $($b.name) loads .dll mods from here, also out of a zip or a folder. Add any other kind in its own launcher." } else { "$($b.name) has its own place for mods." })
+    if (-not $dir) { $AllMods.Content = 'Turn all mods off'; $ModNote.Text = Get-NoMods; return }
     $gone = @(Clear-PulledMods); if ($gone.Count) { $ModNote.Text = "$($gone -join ' and ') got pulled because someone who made part of it asked. It's in the Recycle Bin." }
-    try { $script:mods = @(Get-Mods $dir); $off = (Get-ModStore $dir).allOff } catch { $ModNote.Text = "The mods couldn't be read. $($_.Exception.Message)"; return }
+    try { $script:mods = @(Get-Mods $dir); if ($Ed.bundled) { foreach ($m in $script:mods) { $m.Name = Get-BundledName $m } }; $off = (Get-ModStore $dir).allOff } catch { $ModNote.Text = "The mods couldn't be read. $($_.Exception.Message)"; return }
     $AllMods.Content = $(if ($off) { 'Turn mods back on' } else { 'Turn all mods off' }); $AllMods.Tag = $off
-    if (-not (Get-Loaders $dir).Vise) { $GetVise.Visibility = 'Visible' }
-    $top = if ($off) { 'All mods are off, so the game starts clean. Turn them back on and everything goes back to how it was.' } elseif ($SwitchesBox.Text -match 'LARP_NO_MODS\s*=\s*1') { 'LARP_NO_MODS=1 is in your Switches, so VODKA skips everything in its mods folder.' } elseif (-not $script:mods.Count) { 'No mods yet.' } else { '' }
+    if ('vise' -in $b.loads -and -not (Get-Loaders $dir).Vise) { $GetVise.Visibility = 'Visible' }
+    $box = @(if ($Ed.bundled -and 'hook' -in $b.loads) { Clear-OldPacks; Clear-OldBoards $dir; Get-Bundled $dir }); if ($box.Count) { $ModBox.Children.Add((New-Bit 'TextBlock' @{ Text = 'Comes with this launcher'; FontSize = 15; Margin = '0,0,0,8' })) | Out-Null; foreach ($m in $box) { $ModBox.Children.Add((New-BoxRow $m)) | Out-Null } }
+    $top = if ($off) { 'All mods are off, so the game starts clean. Turn them back on and everything goes back to how it was.' } elseif ((Get-BuildSwitches $b $SwitchesBox.Text).Set["$($b.prefix)_NO_MODS"] -eq '1') { "NO_MODS=1 is in your Switches, so $($b.name) skips everything in its mods folder." } elseif (-not $script:mods.Count) { 'No mods yet.' } else { '' }
     if ($top) { $ModList.Children.Add((New-Bit 'TextBlock' @{ Text = $top; FontSize = 15; TextWrapping = 'Wrap'; Margin = '0,0,0,12' })) | Out-Null }
     foreach ($m in $script:mods) { $ModList.Children.Add((New-ModRow $m $off)) | Out-Null }
 }
@@ -611,12 +832,12 @@ function OnAddMods([string[]]$paths) {
         $sources = foreach ($p in $paths) { try { $s = Read-ModSource $p $script:adding.Stage; if ($s.Files.Count -eq 1 -and $s.Files[0].From -eq $p) { $loose += $s } else { $s } } catch { $bad += "$([IO.Path]::GetFileName($p)): $($_.Exception.Message)" } }
         # Single files picked together belong together, like a mod and its settings file.
         if ($loose.Count) { $sources = @($sources) + [pscustomobject]@{ Name = $loose[0].Name; Files = @($loose | ForEach-Object { $_.Files[0] }) } }
-        foreach ($s in $sources | Where-Object { $_ }) { try { $p = Get-ModPlan $dir $s; $p | Add-Member Over @(Get-ModJobs $dir $p | Where-Object There).Count; $plans += $p } catch { $bad += "$($s.Name): $($_.Exception.Message)" } }
+        foreach ($s in $sources | Where-Object { $_ }) { try { $p = Get-ModPlan $dir $s; Assert-Loads $dir $p; $p | Add-Member Over @(Get-ModJobs $dir $p | Where-Object There).Count; $plans += $p } catch { $bad += "$($s.Name): $($_.Exception.Message)" } }
     } finally { [Windows.Input.Mouse]::OverrideCursor = $null }
     $ModNote.Text = $bad -join "`n"; $script:adding.Plans = $plans; $script:adding.Said = $ModNote.Text
     if (-not $plans.Count) { Clear-Adding; return }
     $text = foreach ($p in $plans) {
-        $to = @($p.Files | ForEach-Object { if ($_.To -match '^(packages/[^/]+|mods/(?:scripts|stream)/[^/]+|[^/]+)/') { $matches[1].Replace('/', '\') } else { 'the VODKA folder' } } | Select-Object -Unique)
+        $to = @($p.Files | ForEach-Object { if ($_.To -match '^(packages/[^/]+|mods/(?:scripts|stream)/[^/]+|[^/]+)/') { $matches[1].Replace('/', '\') } else { 'the build folder' } } | Select-Object -Unique)
         "Add $($p.Name)? $($p.Files.Count) file$(if ($p.Files.Count -ne 1) { 's go' } else { ' goes' }) into $($to -join ', ')."
         if ($p.Needs.Count) { "It needs $($p.Needs -join ' and ') to work, and you don't have that yet." }
         if ($p.Over) { "It replaces $($p.Over) file$(if ($p.Over -ne 1) { 's' }) you already have. The old ones go to the Recycle Bin." }
@@ -640,6 +861,7 @@ $AddMods.Add_Click({
 $ModsPage.Add_DragOver({ param($s, $e) $e.Effects = $(if ($e.Data.GetDataPresent('FileDrop')) { 'Copy' } else { 'None' }); $e.Handled = $true })
 $ModsPage.Add_Drop({ param($s, $e) $e.Handled = $true; if ($Ask.Visibility -ne 'Visible') { OnAddMods ([string[]]$e.Data.GetData('FileDrop')) } })
 $AllMods.Add_Click({ $script:turnOn = [bool]$this.Tag; Invoke-ModChange { Set-AllMods (Get-ModDir) $script:turnOn } $(if ($script:turnOn) { 'Mods are back on.' } else { '' }) $script:turnOn })
+$ModUpdates.Add_Click({ Start-ModCheck })
 $ModsFolder.Add_Click({ $d = Get-ModDir; if ($d) { $m = [IO.Path]::Combine($d, 'mods'); [void][IO.Directory]::CreateDirectory($m); Start-Process explorer.exe -ArgumentList "`"$m`"" } })
 $SaveCopies.Add_Click({ $d = Get-ModDir; if ($d) { $m = [IO.Path]::Combine($d, 'save-copies'); if ([IO.Directory]::Exists($m)) { Start-Process explorer.exe -ArgumentList "`"$m`"" } else { $ModNote.Text = 'No copies yet. One gets made before a mod goes in or gets turned on.' } } })
 $AskNo.Add_Click({ Clear-Adding })
@@ -728,9 +950,11 @@ $window.Add_Closing({ param($s, $e)
         $playing = $script:state -in 'loading', 'playing'
         if ($playing -and -not $script:closeOk) { $e.Cancel = $true; Show-Ask 'The game is still running. Closing the launcher closes it too.' 'Close both' 'Keep playing' { $script:closeOk = $true; $window.Close() }; return }
         foreach ($x in $timer, $girlTimer, $readyTimer, $sideTimer, $sheetTimer, $quoteTimer, $updTimer, $scareTimer) { $x.Stop() }
-        $script:count.On = $false; $script:state = 'idle'; Close-Loading; Clear-Adding; if ($playing) { Stop-Vodka }
+        if ($script:find) { $script:find.On = $false }; if ($playing) { Close-Session }
+        $script:count.On = $false; $script:state = 'idle'; Close-Loading; Clear-Adding; if ($Ed.bundled) { $boardTimer.Stop(); if ($script:board -and $script:board.Client) { $script:board.Client.CancelAsync() } }; if ($playing) { Stop-Vodka }
     })
+Update-Build; Update-RunStats
 $Nav.Children[0].IsChecked = $true
-Update-CacheInfo
+if ($Play) { $window.Add_ContentRendered({ OnPlay }) } elseif ($firstStart -and -not $NoShow) { $window.Add_ContentRendered({ Show-FirstStart }) }
 $timer.Start(); $sideTimer.Start(); if ($girls.All.Count -gt 1) { $girlTimer.Start() }; if ($script:player) { $sheetTimer.Start() }; if ($lines.Count -gt 1) { $quoteTimer.Start() }
 if (-not $NoShow) { $window.ShowDialog() | Out-Null }

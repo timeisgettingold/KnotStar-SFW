@@ -10,10 +10,12 @@ function Show-Problem([string]$t) {
     if (-not $Quiet) { Add-Type -AssemblyName PresentationFramework; [void][Windows.MessageBox]::Show($t, 'Launcher update') }
 }
 # These get swapped whole, so art that isn't in the new version doesn't stay behind.
-$Whole = @('app', 'assets.pack', 'repo-art') + $(if ($SwapButton) { 'assets\button' } else { @() })
+$Whole = @('app', 'assets.pack', 'repo-art', 'extras') + $(if ($SwapButton) { 'assets\button' } else { @() })
 
 if ($WaitFor) { $p = Get-Process -Id $WaitFor -ErrorAction SilentlyContinue; if ($p -and -not $p.WaitForExit(60000)) { Show-Problem "The launcher didn't close, so the update wasn't installed."; exit 1 } }
-if (Get-Process -Name vodka -ErrorAction SilentlyContinue) { Show-Problem "VODKA is running, so the update wasn't installed. Close the game and update again."; exit 1 }
+# VODKA from anywhere, and every other program that runs out of this folder. Its files can't be swapped while it's open.
+$home0 = $To.TrimEnd('\') + '\'; $open = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -eq 'vodka' -or $(try { "$($_.Path)".StartsWith($home0, [StringComparison]::OrdinalIgnoreCase) } catch { $false }) } | Select-Object -First 1
+if ($open) { Show-Problem "$(if ($open.Name -eq 'vodka') { 'VODKA' } else { $open.Name }) is running, so the update wasn't installed. Close the game and update again."; exit 1 }
 if (-not (Test-Path -LiteralPath (Join-Path $From 'app\Look.ps1')) -or -not (Test-Path -LiteralPath $To)) { Show-Problem "The update files weren't where they should be, so nothing was changed."; exit 1 }
 
 $old = Join-Path $To ".update-old-$(Get-Date -Format yyyyMMddHHmmss)"; $moved = @(); $backed = @(); $made = @()

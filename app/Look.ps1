@@ -88,7 +88,9 @@ $styles = @'
         </Style>
         <Style TargetType="TextBox"><Setter Property="Background" Value="{{panel}}"/><Setter Property="Foreground" Value="{{text}}"/><Setter Property="CaretBrush" Value="{{text}}"/><Setter Property="BorderBrush" Value="{{line}}"/><Setter Property="Padding" Value="8,6"/><Setter Property="VerticalContentAlignment" Value="Center"/></Style>
         <Style TargetType="ScrollBar"><Setter Property="Width" Value="10"/><Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar"><Track x:Name="PART_Track" IsDirectionReversed="True"><Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="{{line}}" CornerRadius="5"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb></Track></ControlTemplate></Setter.Value></Setter></Style>
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar"><Track x:Name="PART_Track" IsDirectionReversed="True"><Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="{{line}}" CornerRadius="5"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb></Track></ControlTemplate></Setter.Value></Setter>
+            <Style.Triggers><Trigger Property="Orientation" Value="Horizontal"><Setter Property="Width" Value="Auto"/><Setter Property="Height" Value="10"/>
+                <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar"><Track x:Name="PART_Track" Orientation="Horizontal"><Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="{{line}}" CornerRadius="5"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb></Track></ControlTemplate></Setter.Value></Setter></Trigger></Style.Triggers></Style>
         <Style TargetType="CheckBox"><Setter Property="Foreground" Value="{{text}}"/><Setter Property="VerticalContentAlignment" Value="Center"/></Style>
         <Style TargetType="ComboBoxItem">
             <Setter Property="Foreground" Value="{{text}}"/>
@@ -105,9 +107,9 @@ $styles = @'
             </Grid></ControlTemplate></Setter.Value></Setter>
         </Style>
         <Style x:Key="Nav" TargetType="RadioButton">
-            <Setter Property="Foreground" Value="{{text}}"/><Setter Property="FontSize" Value="16"/><Setter Property="Cursor" Value="Hand"/><Setter Property="GroupName" Value="nav"/>
+            <Setter Property="Foreground" Value="{{text}}"/><Setter Property="FontSize" Value="16"/><Setter Property="Cursor" Value="Hand"/><Setter Property="GroupName" Value="nav"/><Setter Property="ClickMode" Value="Press"/>
             <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
-                <Border x:Name="B" Background="Transparent" BorderBrush="Transparent" BorderThickness="4,0,0,0" Padding="20,10"><ContentPresenter/></Border>
+                <Border x:Name="B" Background="Transparent" BorderBrush="Transparent" BorderThickness="4,0,0,0" Padding="20,8"><ContentPresenter/></Border>
                 <ControlTemplate.Triggers>
                     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{{button}}"/></Trigger>
                     <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="Background" Value="{{button}}"/></Trigger>
