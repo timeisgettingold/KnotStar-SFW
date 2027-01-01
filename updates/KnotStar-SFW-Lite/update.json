@@ -1,13 +1,13 @@
 {
     "edition":  "KnotStar-SFW-Lite",
-    "version":  "v14",
+    "version":  "v17",
     "required":  false,
-    "notes":  "The Updates page works again. Made for VODKA v0.9.1.",
-    "zip":  "https://github.com/timeisgettingold/KnotStar-SFW/raw/downloads/KnotStar-SFW-Lite-v14.zip",
-    "sha256":  "54f8ce4fd19b7aea9ff9079225167b1bac98efbbbe073f6116911676351b3a4c",
-    "size":  28639728,
+    "notes":  "Works with more builds, tells you what went wrong when the game crashes, and has a Log page, a play clock and a desktop shortcut. It can look for your game by itself, too.",
+    "zip":  "https://github.com/timeisgettingold/KnotStar-SFW/raw/downloads/KnotStar-SFW-Lite-v17.zip",
+    "sha256":  "91a78cd1ee0618163dbbd528a9883d6a8a736a52103081d44bf27276c002ba5a",
+    "size":  27453537,
     "pulled":  [
 
                ],
-    "signed":  "2026-12-24T22:27:45Z"
+    "signed":  "2027-01-01T05:04:09Z"
 }

@@ -1,13 +1,13 @@
 {
     "edition":  "KnotStar",
-    "version":  "v16",
+    "version":  "v17",
     "required":  false,
-    "notes":  "The Mods page can check for mod updates now. Press Check for updates and it asks GitHub for you. Nothing gets installed by itself.",
-    "zip":  "https://gitgud.io/BredInViceCity/KnotStar/-/raw/downloads/KnotStar-v16.zip?inline=false",
-    "sha256":  "8c04eb431c72cc3d6f56077622908c8d8562c1f0a4fa4e83aee5d6a934c912f3",
-    "size":  87461898,
+    "notes":  "Works with more builds, tells you what went wrong when the game crashes, and has a Log page, a play clock and a desktop shortcut. It can look for your game by itself, too.",
+    "zip":  "https://gitgud.io/BredInViceCity/KnotStar/-/raw/downloads/KnotStar-v17.zip?inline=false",
+    "sha256":  "3e21137facdf979baf33e05cc7a0cecd72d8c5e3a2b97130dc93671222ff33f7",
+    "size":  87529538,
     "pulled":  [
 
                ],
-    "signed":  "2026-12-26T00:56:02Z"
+    "signed":  "2027-01-01T05:04:08Z"
 }
